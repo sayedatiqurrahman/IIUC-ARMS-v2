@@ -499,7 +499,7 @@ model ContributorCertificateSettings {
   signatoryName        String   @default("Sayed Atiqur Rahman")
   signatoryTitle       String   @default("Founder")
   signatoryDesignation String   @default("Programming Light")
-  organizationLogo     String   @default("/pl-logo.png")
+  organizationLogo     String   @default("/arms-logo-icon.png")
   updatedBy            String?
   updatedAt            DateTime @updatedAt
 

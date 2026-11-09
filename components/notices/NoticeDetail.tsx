@@ -44,7 +44,7 @@ export default function NoticeDetail({ params }: { params: Promise<{ id: string 
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch('/api/notices');
+        const res = await fetch(`/api/notices?t=${Date.now()}`, { cache: 'no-store' });
         const data = await res.json();
         if (data.success) {
           const found = data.notices.find((n: Notice) => n.id === id);

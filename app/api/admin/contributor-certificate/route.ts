@@ -11,7 +11,7 @@ const DEFAULTS = {
   signatoryName: config.founderName,
   signatoryTitle: 'Founder',
   signatoryDesignation: 'Programming Light',
-  organizationLogo: '/pl-logo.png',
+  organizationLogo: '/arms-logo-icon.png',
 };
 
 async function canManage(email: string | null): Promise<boolean> {

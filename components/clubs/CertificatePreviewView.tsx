@@ -111,7 +111,7 @@ export default function CertificatePreviewView({ params, certificateId }: { para
       eventName: c.eventName || '',
       servicePeriod: c.servicePeriod || '',
       clubName: c.organization || 'Organization',
-      clubLogoUrl: isContributor ? (c.organizationLogo || '/pl-logo.png') : (c.organizationLogo || undefined),
+      clubLogoUrl: isContributor ? (c.organizationLogo || '/arms-logo-icon.png') : (c.organizationLogo || undefined),
       iiucLogoUrl: '/iiuc-logo.png',
       issuedBy: c.issuedBy || c.organization || '',
       issuedAt: c.issuedAt || new Date().toISOString(),

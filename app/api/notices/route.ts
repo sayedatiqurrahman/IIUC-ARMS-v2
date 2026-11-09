@@ -10,20 +10,30 @@ const DEFAULT_NOTICE_TTL_DAYS = 183;
 
 export async function GET() {
   let notices = await readNoticesIndex();
-  // Self-heal: purge expired entries (fire-and-forget so reads stay fast).
+  // Lazy self-heal: no cron is required. Whenever a notice route is opened, any
+  // expired notices are deleted from the index (and their attachments) before
+  // the response is returned, so Vercel deployments stay clean without a cron.
   const expired = notices.some(n => isNoticeExpired(n));
   if (expired) {
     try {
       const { getNoticesToken, removeExpiredNotices } = await import('@/lib/notices');
       const token = await getNoticesToken();
       if (token) {
-        removeExpiredNotices(token, { name: 'IIUC-ARMS Cron', email: 'cron@iiuc-arms.eu.cc' }).catch(() => {});
+        await removeExpiredNotices(token, {
+          name: 'IIUC-ARMS Auto Cleanup',
+          email: 'bot@iiuc-arms.eu.cc',
+        });
       }
-    } catch {}
+    } catch (err: any) {
+      console.error('[notices] lazy cleanup failed:', err?.message || err);
+    }
   }
   // Filter out expired and scheduled (not yet published) notices
   notices = notices.filter(n => !isNoticeExpired(n) && n.status !== 'scheduled');
-  return NextResponse.json({ success: true, notices });
+  return NextResponse.json(
+    { success: true, notices },
+    { headers: { 'Cache-Control': 'no-store, max-age=0, must-revalidate' } },
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -172,15 +182,26 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Notice not found' }, { status: 404 });
       }
       const author = { name: profile?.name || email.split('@')[0], email };
-      const token = (await getToken(email))!;
+      const token = await getToken(email);
+      if (!token) {
+        return NextResponse.json(
+          { error: 'GitHub write token is not configured — cannot delete notices' },
+          { status: 500 },
+        );
+      }
 
-      // Delete attachment from GitHub if present
-      await deleteNoticeAttachments(target, token, author);
+      // Delete the attachment best-effort so a missing/stale file can never
+      // block removing the notice itself from the index.
+      try {
+        await deleteNoticeAttachments(target, token, author);
+      } catch (err: any) {
+        console.error('[notices] attachment delete failed:', err?.message || err);
+      }
 
       // Remove from JSON index
       const filtered = notices.filter(n => n.id !== id);
       await writeNoticesIndex(filtered, token, `notice: delete "${target.title}"`, author);
-      return NextResponse.json({ success: true });
+      return NextResponse.json({ success: true, notices: filtered });
     }
 
     if (action === 'upload') {

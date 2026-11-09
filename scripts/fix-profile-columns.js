@@ -388,11 +388,11 @@ async function main() {
     "signatoryName" TEXT NOT NULL DEFAULT 'Sayed Atiqur Rahman',
     "signatoryTitle" TEXT NOT NULL DEFAULT 'Founder',
     "signatoryDesignation" TEXT NOT NULL DEFAULT 'Programming Light',
-    "organizationLogo" TEXT NOT NULL DEFAULT '/pl-logo.png',
+    "organizationLogo" TEXT NOT NULL DEFAULT '/arms-logo-icon.png',
     "updatedBy" TEXT,
     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`, 'ContributorCertificateSettings table');
-  await safeExec(`UPDATE "ContributorCertificateSettings" SET "organizationLogo" = '/pl-logo.png' WHERE "organizationLogo" = '/arms-logo-icon.png'`, 'ContributorCertificateSettings organizationLogo update');
+  await safeExec(`UPDATE "ContributorCertificateSettings" SET "organizationLogo" = '/arms-logo-icon.png' WHERE "organizationLogo" = '/pl-logo.png'`, 'ContributorCertificateSettings organizationLogo update');
   await safeExec(`UPDATE "ContributorCertificateSettings" SET "signatoryDesignation" = 'Programming Light' WHERE "signatoryDesignation" IS NULL OR "signatoryDesignation" = 'IIUC-ARMS'`, 'ContributorCertificateSettings signatoryDesignation update');
   await safeExec(`UPDATE "ContributorCertificate" SET "signatories" = REPLACE("signatories", 'IIUC-ARMS', 'Programming Light') WHERE "signatories" IS NOT NULL AND "signatories" LIKE '%IIUC-ARMS%'`, 'ContributorCertificate signatories update');
   await safeExec(`CREATE INDEX IF NOT EXISTS "ContributorCertificateSettings_templateId_idx" ON "ContributorCertificateSettings"("templateId")`, 'ContributorCertificateSettings.templateId idx');

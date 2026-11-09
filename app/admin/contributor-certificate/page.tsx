@@ -59,7 +59,7 @@ export default function AdminContributorCertificatePage() {
     signatoryName: config.founderName,
     signatoryTitle: 'Founder',
     signatoryDesignation: 'Programming Light',
-    organizationLogo: '/pl-logo.png',
+    organizationLogo: '/arms-logo-icon.png',
   });
   const [templates, setTemplates] = useState<TemplateMeta[]>([]);
   const [fullTemplates, setFullTemplates] = useState<FullTemplate[]>([]);
@@ -98,7 +98,7 @@ export default function AdminContributorCertificatePage() {
             signatoryName: sData.settings.signatoryName || config.founderName,
             signatoryTitle: sData.settings.signatoryTitle || 'Founder',
             signatoryDesignation: sData.settings.signatoryDesignation || 'Programming Light',
-            organizationLogo: sData.settings.organizationLogo || '/pl-logo.png',
+            organizationLogo: sData.settings.organizationLogo || '/arms-logo-icon.png',
           });
           setTemplates(Array.isArray(sData.templates) ? sData.templates : []);
         }
@@ -134,7 +134,7 @@ export default function AdminContributorCertificatePage() {
     eventName: 'Open Source Contribution',
     servicePeriod: 'Jan 2024 – Nov 2026',
     organization: 'IIUC-ARMS',
-    organizationLogo: form.organizationLogo || '/pl-logo.png',
+    organizationLogo: form.organizationLogo || '/arms-logo-icon.png',
     issuedBy: 'IIUC-ARMS',
     issuedAt: new Date().toISOString(),
     githubLogin: 'rakibulhasan',
@@ -347,10 +347,10 @@ export default function AdminContributorCertificatePage() {
                       Upload logo
                     </button>
                     <button
-                      onClick={() => setForm(f => ({ ...f, organizationLogo: '/pl-logo.png' }))}
+                      onClick={() => setForm(f => ({ ...f, organizationLogo: '/arms-logo-icon.png' }))}
                       className="px-3 py-2 rounded-lg border border-dark-border text-dark-text2 text-[0.72rem] font-semibold hover:text-qsis transition cursor-pointer"
                     >
-                      Reset to Programming Light
+                      Reset to IIUC-ARMS
                     </button>
                   </div>
                   <input
@@ -361,6 +361,10 @@ export default function AdminContributorCertificatePage() {
                     onChange={e => uploadLogo(e.target.files?.[0])}
                   />
                 </div>
+                <p className="text-[0.62rem] text-dark-text3 mt-2">
+                  This is the main IIUC-ARMS logo. The built-in design also shows the Programming Light
+                  presenter logo.
+                </p>
               </div>
 
               <div className="border-t border-dark-border pt-4">

@@ -216,7 +216,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
                 }
               : null,
           organization: 'IIUC-ARMS',
-          organizationLogo: contributorCert.organizationLogo || '/pl-logo.png',
+          organizationLogo: contributorCert.organizationLogo || '/arms-logo-icon.png',
           organizationSlug: 'iiuc-arms',
           githubLogin: contributorCert.githubLogin,
           githubUrl: contributorCert.githubUrl,

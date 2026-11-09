@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
       universityId: snapshot.universityId || null,
       contributionData: JSON.stringify(snapshot),
       signatories: JSON.stringify([signatory]),
-      organizationLogo: settings?.organizationLogo || '/pl-logo.png',
+      organizationLogo: settings?.organizationLogo || '/arms-logo-icon.png',
       templateId,
     };
 

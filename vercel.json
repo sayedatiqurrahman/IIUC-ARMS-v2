@@ -15,12 +15,6 @@
       ]
     }
   ],
-  "crons": [
-    {
-      "path": "/api/cron",
-      "schedule": "0 3 * * *"
-    }
-  ],
   "framework": "nextjs",
   "buildCommand": "npx prisma generate && node scripts/fix-profile-columns.js && next build",
   "outputDirectory": ".next"

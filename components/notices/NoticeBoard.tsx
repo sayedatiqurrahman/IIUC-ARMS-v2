@@ -47,7 +47,7 @@ export default function NoticeBoardView() {
 
   const fetchNotices = useCallback(async () => {
     try {
-      const res = await fetch('/api/notices');
+      const res = await fetch(`/api/notices?t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       if (data.success) setNotices(data.notices);
     } catch {}
@@ -258,6 +258,8 @@ export default function NoticeBoardView() {
         return;
       }
       showToast('Notice deleted', 'success');
+      setNotices(prev => prev.filter(n => n.id !== id));
+      setSelectedNotice(prev => (prev?.id === id ? null : prev));
       fetchNotices();
     } catch {
       showToast('Failed to delete notice — check your connection', 'error');

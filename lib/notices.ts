@@ -74,9 +74,10 @@ export async function readNoticesIndex(): Promise<Notice[]> {
   const repo = config.repo;
   const branch = config.branch;
 
-  // Try raw first
+  // Try raw first. The cache-busting query keeps GitHub's raw CDN from serving
+  // a stale notices.json right after a delete/create commit.
   try {
-    const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${NOTICES_INDEX}`;
+    const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${NOTICES_INDEX}?t=${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const res = await fetch(rawUrl, { cache: 'no-store' });
     if (res.ok) {
       const text = await res.text();

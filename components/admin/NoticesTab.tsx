@@ -25,7 +25,7 @@ export default function NoticesTab() {
 
   const fetchNotices = useCallback(async () => {
     try {
-      const res = await fetch('/api/notices');
+      const res = await fetch(`/api/notices?t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       if (data.success) setNotices(data.notices);
     } catch {}
@@ -161,6 +161,7 @@ export default function NoticesTab() {
         return;
       }
       showToast('Notice deleted', 'success');
+      setNotices(prev => prev.filter(n => n.id !== id));
       fetchNotices();
     } catch {
       showToast('Failed to delete notice — check your connection', 'error');

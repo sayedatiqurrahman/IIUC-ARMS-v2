@@ -279,10 +279,16 @@ export const CONTRIBUTOR_TEMPLATE_HTML = `<div class="cc-cert">
         <img class="cc-logo" src="{{organizationLogo}}" alt="" />
         <div>
           <div class="cc-brand-name">IIUC-ARMS</div>
-          <div class="cc-brand-sub">Presented by Programming Light</div>
+          <div class="cc-brand-sub">Open Source Community</div>
         </div>
       </div>
-      <div class="cc-badge">Contributor</div>
+      <div class="cc-presenter">
+        <img class="cc-pl-logo" src="/pl-logo.png" alt="Programming Light" />
+        <div class="cc-presenter-text">
+          <span>Presented by</span>
+          <strong>Programming Light</strong>
+        </div>
+      </div>
     </header>
 
     <main class="cc-main">
@@ -328,7 +334,11 @@ body { font-family: 'Segoe UI', Arial, sans-serif; color: #17252b; }
 .cc-logo { width: 54px; height: 54px; object-fit: contain; }
 .cc-brand-name { font-size: 22px; font-weight: 800; letter-spacing: 3.5px; color: #0f766e; line-height: 1.1; }
 .cc-brand-sub { margin-top: 3px; font-size: 9.5px; letter-spacing: 2.2px; text-transform: uppercase; color: #8a7a3f; }
-.cc-badge { padding: 6px 14px; border: 1px solid #0f766e55; border-radius: 999px; background: #0f766e0d; color: #0f766e; font-size: 9.5px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
+.cc-presenter { display: flex; align-items: center; gap: 10px; }
+.cc-pl-logo { width: 36px; height: 36px; object-fit: contain; border-radius: 7px; background: #ffffff; border: 1px solid #0f766e26; padding: 2px; }
+.cc-presenter-text { display: flex; flex-direction: column; line-height: 1.2; text-align: left; }
+.cc-presenter-text span { font-size: 8.5px; letter-spacing: 1.6px; text-transform: uppercase; color: #819196; }
+.cc-presenter-text strong { font-size: 11px; color: #0f766e; letter-spacing: 0.4px; }
 .cc-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 6px 54px 0; }
 .cc-kicker { font-family: Georgia, 'Times New Roman', serif; font-size: 12.5px; letter-spacing: 5px; text-transform: uppercase; color: #8a7a3f; }
 .cc-title { margin: 7px 0 0; font-family: Georgia, 'Times New Roman', serif; font-size: 33px; font-weight: 700; letter-spacing: 3.6px; color: #12343b; }

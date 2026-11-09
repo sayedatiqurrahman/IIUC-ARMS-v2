@@ -42,7 +42,7 @@ export default function LatestNotices() {
   }, [email]);
 
   useEffect(() => {
-    fetch('/api/notices')
+    fetch(`/api/notices?t=${Date.now()}`, { cache: 'no-store' })
       .then(r => r.json())
       .then(data => {
         if (data.success) {
