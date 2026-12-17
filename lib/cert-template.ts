@@ -199,9 +199,10 @@ const BASE_GOOGLE_FONTS = [
   'Cinzel',
   'Playfair Display',
   'Dancing Script',
+  'Inter',
 ];
 const BASE_GOOGLE_FONT_BASE_LINK =
-  'https://fonts.googleapis.com/css2?family=Dynalight&family=Fleur+De+Leah&family=Great+Vibes&family=Allura&family=Cinzel:wght@500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Dancing+Script:wght@600;700&display=swap';
+  'https://fonts.googleapis.com/css2?family=Dynalight&family=Fleur+De+Leah&family=Great+Vibes&family=Allura&family=Cinzel:wght@500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Dancing+Script:wght@600;700&family=Inter:wght@400;500;600;700&display=swap';
 
 const SYSTEM_FONT_NAMES = new Set([
   'serif', 'sans-serif', 'cursive', 'monospace', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif',
@@ -293,7 +294,7 @@ export const DEFAULT_TEMPLATE_HTML = `<div class="cert">
 
 export const DEFAULT_TEMPLATE_CSS = `* { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #ffffff; }
-body { font-family: 'Segoe UI', Arial, sans-serif; color: #1a1a2e; }
+body { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; color: #1a1a2e; }
 .cert { width: 1123px; height: 794px; padding: 28px; background: #f7f5ef; }
 .cert-border { position: relative; width: 100%; height: 100%; border: 3px solid #0f766e; outline: 1px solid #c9a227; outline-offset: -10px; padding: 48px 64px; display: flex; flex-direction: column; align-items: center; background: #fffdf7; }
 .cert-top { display: flex; align-items: center; gap: 14px; }
@@ -405,7 +406,7 @@ export function withContributorIssuer(designation?: string | null): string {
 
 export const CONTRIBUTOR_TEMPLATE_CSS = `* { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #eef5ee; }
-body { font-family: 'Segoe UI', Arial, sans-serif; color: #14261a; }
+body { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; color: #14261a; }
 .cc-cert { width: 1123px; height: 794px; padding: 22px; background: linear-gradient(145deg, #e8f3e8 0%, #f2f8ee 100%); }
 .cc-frame { position: relative; width: 100%; height: 100%; padding: 34px 52px 22px; background: linear-gradient(160deg, #ffffff 0%, #f7fbf4 100%); border: 2px solid #14532d; border-radius: 6px; display: flex; flex-direction: column; overflow: hidden; }
 .cc-frame::before { content: ''; position: absolute; inset: 9px; border: 1px solid #65a30d; pointer-events: none; z-index: 0; }

@@ -313,6 +313,7 @@ export const GOOGLE_FONT_FAMILIES: string[] = GOOGLE_FONTS
 
 export function normalizeFontFamily(value?: string | null): string {
   return String(value || '')
+    .trim()
     .replace(/^['"]|['"]$/g, '')
     .replace(/[^A-Za-z0-9 '&.\-]/g, '')
     .trim()
