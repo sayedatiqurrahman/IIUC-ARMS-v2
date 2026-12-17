@@ -1,6 +1,7 @@
 import { config } from './config';
 import { CertTheme, DEFAULT_THEME } from './cert-theme';
 import type { ClubDataMember } from './club-roles';
+import { formatPersonName } from './name-format';
 
 export type { ClubDataMember } from './club-roles';
 export { CLUB_ROLES, getRoleGroupMembers } from './club-roles';
@@ -199,7 +200,7 @@ export async function syncClubFromDB(slug: string): Promise<{ synced: boolean; c
     }));
 
     const certificates: ClubDataCertificate[] = club.certificates.map(c => ({
-      certificateId: c.certificateId, memberName: c.memberName,
+      certificateId: c.certificateId, memberName: formatPersonName(c.memberName),
       universityId: c.universityId, department: c.department,
       session: c.session || undefined, post: c.post || undefined,
       eventName: c.eventName || undefined,

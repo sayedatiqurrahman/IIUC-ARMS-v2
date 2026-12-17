@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { CONTRIBUTOR_TEMPLATE_CSS, CONTRIBUTOR_TEMPLATE_HTML, DEFAULT_CONTRIBUTOR_SIGNATURE, normalizeContributorLogo, withContributorIssuer } from '@/lib/cert-template';
+import { formatPersonName } from '@/lib/name-format';
 import type { PrismaClient } from '@prisma/client';
 
 const BUILTIN_CONTRIBUTOR_TEMPLATE = {
@@ -116,7 +117,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
         template: await getTemplate(prisma, cert.templateId),
         certificate: {
           certificateId: cert.certificateId,
-          memberName: cert.memberName,
+          memberName: formatPersonName(cert.memberName),
           universityId: cert.universityId,
           department: cert.department,
           session: cert.session,
@@ -147,7 +148,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
         template: await getTemplate(prisma, studioCert.templateId),
         certificate: {
           certificateId: studioCert.certificateId,
-          memberName: studioCert.memberName,
+          memberName: formatPersonName(studioCert.memberName),
           universityId: studioCert.universityId,
           department: studioCert.department,
           session: studioCert.session,
@@ -233,7 +234,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
         template: (await getTemplate(prisma, effectiveTemplateId)) || BUILTIN_CONTRIBUTOR_TEMPLATE,
         certificate: {
           certificateId: contributorCert.certificateId,
-          memberName: contributorCert.memberName,
+          memberName: formatPersonName(contributorCert.memberName),
           universityId: contributorCert.universityId || contributorCert.githubLogin,
           department: null,
           session: null,

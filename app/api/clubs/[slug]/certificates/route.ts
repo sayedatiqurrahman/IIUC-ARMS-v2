@@ -5,6 +5,7 @@ import { config } from '@/lib/config';
 import { normalizeUniversityId } from '@/lib/utils';
 import { hasPermission } from '@/lib/permissions';
 import { hasAnyClubRole, parseClubRoles } from '@/lib/club-member-roles';
+import { formatPersonName } from '@/lib/name-format';
 
 function generateCertId(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -23,7 +24,7 @@ async function ensureRecipientMember(clubId: string, cert: { memberName: string;
   try {
     const { prisma } = await import('@/lib/prisma');
     const uniId = normalizeUniversityId(cert.universityId || '');
-    const name = cert.memberName?.trim();
+    const name = formatPersonName(cert.memberName);
     const dept = cert.department?.trim();
     if (!uniId || !name) return;
 
@@ -111,7 +112,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       orderBy: { issuedAt: 'desc' },
       take: 100,
     });
-    return NextResponse.json({ certificates });
+    return NextResponse.json({ certificates: certificates.map(c => ({ ...c, memberName: formatPersonName(c.memberName) })) });
   } catch {
     return NextResponse.json({ certificates: [] });
   }
@@ -179,7 +180,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
                 certificateId,
                 clubId: club.id,
                 eventId: cert.eventId || null,
-                memberName: memberName.trim(),
+                memberName: formatPersonName(memberName),
                 universityId: uniId,
                 department: department.trim(),
                 session: session || null,
@@ -204,7 +205,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
         created.push(c);
         results.push({ index: i, status: 'success', certificateId: c.certificateId });
         // Recipients become members (stub profile auto-created when needed).
-        await ensureRecipientMember(club.id, { memberName: memberName.trim(), universityId: uniId, department: department.trim() });
+        await ensureRecipientMember(club.id, { memberName: formatPersonName(memberName), universityId: uniId, department: department.trim() });
       } catch (e: any) {
         console.error('[cert-issue] row failed:', e?.message || e);
         results.push({ index: i, status: 'error', error: e?.message || 'Failed to create certificate' });
@@ -259,7 +260,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
     const updated = await prisma.clubCertificate.update({
       where: { id: existing.id },
       data: {
-        memberName: memberName.trim(),
+        memberName: formatPersonName(memberName),
         universityId: uniId,
         department: department.trim(),
         session: session || null,

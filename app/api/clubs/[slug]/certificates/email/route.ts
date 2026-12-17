@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserEmail } from '@/lib/get-user';
+import { formatPersonName } from '@/lib/name-format';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { config } from '@/lib/config';
 import { normalizeUniversityId } from '@/lib/utils';
@@ -144,7 +145,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
 
     const verifyUrl = `${origin}/certificate/preview/${cert.certificateId}`;
     const tokenVars: Record<string, string> = {
-      name: cert.memberName || 'there',
+      name: formatPersonName(cert.memberName) || 'there',
       email: recipient,
       universityId: cert.universityId || '',
       certificateId: cert.certificateId,
@@ -155,13 +156,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
 
     const customMessage = messageTemplate
       ? interpolate(messageTemplate, tokenVars)
-      : `Dear ${cert.memberName},\n\nCongratulations! Your certificate from ${club.name} has been issued. You can view and verify it here:\n${verifyUrl}\n\nCertificate ID: ${cert.certificateId}`;
+      : `Dear ${formatPersonName(cert.memberName)},\n\nCongratulations! Your certificate from ${club.name} has been issued. You can view and verify it here:\n${verifyUrl}\n\nCertificate ID: ${cert.certificateId}`;
 
     const subject = interpolate(subjectTemplate, tokenVars);
     const template = { key: 'certificate', label: 'Certificate', subject, body: customMessage };
 
     const renderOpts = {
-      name: cert.memberName || 'there',
+      name: formatPersonName(cert.memberName) || 'there',
       email: recipient,
       universityId: cert.universityId || '',
       origin,

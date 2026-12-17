@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getUserEmail } from '@/lib/get-user';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { normalizeUniversityId } from '@/lib/utils';
+import { formatPersonName } from '@/lib/name-format';
 
 function generateCertId(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -39,7 +40,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       orderBy: { issuedAt: 'desc' },
       take: 100,
     });
-    return NextResponse.json({ certificates, org: { name: org.name, slug: org.slug } });
+    return NextResponse.json({
+      certificates: certificates.map(c => ({ ...c, memberName: formatPersonName(c.memberName) })),
+      org: { name: org.name, slug: org.slug },
+    });
   } catch {
     return NextResponse.json({ error: 'Failed to load certificates' }, { status: 500 });
   }
@@ -93,7 +97,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
         data: {
           certificateId,
           orgId: org.id,
-          memberName: cert.memberName.trim(),
+          memberName: formatPersonName(cert.memberName),
           universityId: uniId,
           department: cert.department.trim(),
           session: cert.session?.trim() || null,
@@ -156,7 +160,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
     const updated = await prisma.studioCertificate.update({
       where: { id: existing.id },
       data: {
-        memberName: data.memberName.trim(),
+        memberName: formatPersonName(data.memberName),
         universityId: data.universityId.trim(),
         department: data.department.trim(),
         session: data.session?.trim() || null,

@@ -1,5 +1,6 @@
 import QRCode from 'qrcode';
 import { CertTheme, DEFAULT_THEME, getRoleRecognition, CertSignatory, resolveDesign, resolveLogoPositions } from './cert-theme';
+import { formatPersonName } from './name-format';
 
 export interface CertPDFData {
   certificateId: string;
@@ -352,14 +353,14 @@ async function drawBody(p: any, t: CertTheme, data: CertPDFData, startY: number,
   p.setCharSpace(0);
   const introBottom = introBase + fontDescent(9.5);
 
-  const name = data.memberName.trim();
+  const name = formatPersonName(data.memberName);
   const nameMaxW = SEAL_BODY_W - 12;
   const nameTop = introBottom + 2.8;
   const nameBottom = nameTop + 10.5;
   const nameBase = nameBottom - 1.2;
   const serifName = () => {
     setStyle(p, 'serif', 'bold', design.fonts.nameSize || 20, primary);
-    p.text(name.toUpperCase(), CX, nameBase, { align: 'center' });
+    p.text(name, CX, nameBase, { align: 'center' });
   };
 
   // Same renderer as the canvas/PNG path so the PDF name is identical in size,
@@ -379,7 +380,7 @@ async function drawBody(p: any, t: CertTheme, data: CertPDFData, startY: number,
   let nameW = 0;
   try {
     setStyle(p, 'serif', 'bold', design.fonts.nameSize || 20, primary);
-    nameW = p.getTextWidth(name.toUpperCase());
+    nameW = p.getTextWidth(name);
   } catch { nameW = nameMaxW * 0.6; }
   const w = Math.min(nameW + 18, nameMaxW + 12);
   p.setDrawColor(...secondary);
@@ -571,7 +572,9 @@ function measureSigBelow(p: any, list: CertSignatory[], sigCount: number, slotW:
 
 async function drawSignatures(p: any, t: CertTheme, signatories: CertSignatory[], topY: number, footBandTop: number) {
   const design = resolveDesign(t.design);
-  const list = (signatories || []).filter(s => s.name && s.name.trim());
+  const list = (signatories || [])
+    .map(s => ({ ...s, name: formatPersonName(s.name) }))
+    .filter(s => s.name && s.name.trim());
   const count = list.length;
   if (count === 0) return topY;
 
@@ -638,9 +641,9 @@ async function drawSignatures(p: any, t: CertTheme, signatories: CertSignatory[]
     p.setFont('times', 'bold');
     let nSize = 7.5;
     p.setFontSize(nSize);
-    while (nSize > 5 && p.getTextWidth(sig.name.toUpperCase()) > slotW - 6) { nSize -= 0.2; p.setFontSize(nSize); }
+    while (nSize > 5 && p.getTextWidth(sig.name) > slotW - 6) { nSize -= 0.2; p.setFontSize(nSize); }
     p.setTextColor(...t.colors.text);
-    p.text(sig.name.toUpperCase(), x, textY, { align: 'center' });
+    p.text(sig.name, x, textY, { align: 'center' });
 
     let py = textY + 3.6;
 
@@ -736,7 +739,8 @@ async function renderNameImage(
     await loadGoogleFont(scriptFont);
   } catch {}
   const nameSizePt = design.fonts.nameSize || 20;
-  const nameLarge = name.toUpperCase();
+  const displayName = formatPersonName(name);
+  const nameLarge = displayName;
   const maxWmm = SEAL_BODY_W - 12;
   const canvasHmm = 14;
   const baselineHmm = 12;
@@ -761,10 +765,10 @@ async function renderNameImage(
       await document.fonts.load(`40px "${scriptFont}"`);
     }
     ctx.font = `${ptPx(nameSizePt * 1.15)}px "${scriptFont}", cursive, serif`;
-    drawn = ctx.measureText(name).width <= W;
+    drawn = ctx.measureText(displayName).width <= W;
     if (drawn) {
       ctx.fillStyle = ink;
-      ctx.fillText(name, W / 2, baselineY);
+      ctx.fillText(displayName, W / 2, baselineY);
     }
   } catch {}
   if (!drawn) {
@@ -1051,9 +1055,9 @@ async function renderCertificateCanvas(data: CertPDFData): Promise<string> {
   // recipient name — script font with serif fallback; rendered once by the shared
   // renderer so the PNG export and the PDF draw the exact same glyphs at the same
   // physical size and baseline.
-  const name = data.memberName.trim();
+  const name = formatPersonName(data.memberName);
   const nameSizePt = d.fonts.nameSize || 20;
-  const nameLarge = name.toUpperCase();
+  const nameLarge = name;
   const nameTopMm = introBottomMm + 2.8;
   const nameBottomMm = nameTopMm + 10.5;
   const nameBaseMm = nameBottomMm - 1.2;
@@ -1118,7 +1122,9 @@ async function renderCertificateCanvas(data: CertPDFData): Promise<string> {
   const qrOn = d.qr.enabled !== false;
   const bandTopMm = footerBandTop(qrOn);
   let closingMaxMm = bandTopMm - 4;
-  const sigs = (data.signatories || []).filter(s => s.name && s.name.trim());
+  const sigs = (data.signatories || [])
+    .map(s => ({ ...s, name: formatPersonName(s.name) }))
+    .filter(s => s.name && s.name.trim());
   if (sigs.length > 0) {
     const sigCount = Math.min(sigs.length, 3);
     const slotWmm = sigCount === 1 ? 80 : 54;
@@ -1238,8 +1244,8 @@ async function renderCertificateCanvas(data: CertPDFData): Promise<string> {
       ctx.textAlign = 'center';
       let ns = 7.5 * PT_MM * EXPORT_PX_PER_MM;
       ctx.font = font('Times New Roman', 'bold', ns);
-      while (ns > 5 * PT_MM * EXPORT_PX_PER_MM && ctx.measureText(sig.name.toUpperCase()).width > slotW - mmPx(6)) { ns -= 0.2 * PT_MM * EXPORT_PX_PER_MM; ctx.font = font('Times New Roman', 'bold', ns); }
-      ctx.fillStyle = rgb(t.colors.text); ctx.fillText(sig.name.toUpperCase(), x, textY);
+      while (ns > 5 * PT_MM * EXPORT_PX_PER_MM && ctx.measureText(sig.name).width > slotW - mmPx(6)) { ns -= 0.2 * PT_MM * EXPORT_PX_PER_MM; ctx.font = font('Times New Roman', 'bold', ns); }
+      ctx.fillStyle = rgb(t.colors.text); ctx.fillText(sig.name, x, textY);
       let py = textY + mmPx(3.6);
       const metaLines: string[] = [];
       if (sig.title) metaLines.push(sig.title);
@@ -1334,7 +1340,9 @@ async function renderCertificate(pdf: any, data: CertPDFData, isFirstPage: boole
   const qrEnabled = design.qr.enabled !== false;
   const bandTop = footerBandTop(qrEnabled);
 
-  const signatories = (data.signatories || []).filter(s => s.name && s.name.trim());
+  const signatories = (data.signatories || [])
+    .map(s => ({ ...s, name: formatPersonName(s.name) }))
+    .filter(s => s.name && s.name.trim());
 
   // Pre-measure the signature block so the body/closing have a hard ceiling and
   // can never overlap the signature area or the footer band.

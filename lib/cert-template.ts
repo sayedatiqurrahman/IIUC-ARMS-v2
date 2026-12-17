@@ -2,6 +2,7 @@
 // Templates use {{placeholder}} tokens which are replaced at render time.
 
 import { googleFontHref, normalizeFontFamily } from './google-fonts';
+import { formatPersonName } from './name-format';
 
 export interface CertTemplateAttribute {
   key: string;
@@ -106,7 +107,7 @@ function buildSignatoriesHtml(signatories: any[]): string {
     .map(
       (s) => `<div class="sig">` +
         (s.signatureUrl ? `<img class="sig-image" src="${escapeHtml(s.signatureUrl)}" alt="" />` : '') +
-        `<div class="sig-line"></div><div class="sig-name">${escapeHtml(s.name)}</div>` +
+        `<div class="sig-line"></div><div class="sig-name">${escapeHtml(formatPersonName(s.name))}</div>` +
         (s.title ? `<div class="sig-title">${escapeHtml(s.title)}</div>` : '') +
         (s.designation ? `<div class="sig-designation">${escapeHtml(s.designation)}</div>` : '') +
         `</div>`,
@@ -151,7 +152,7 @@ export function buildTemplateValues(cert: any, opts: TemplateValuesOptions = {})
 
   return {
     certificateId: escapeHtml(cert?.certificateId || ''),
-    memberName: escapeHtml(cert?.memberName || ''),
+    memberName: escapeHtml(formatPersonName(cert?.memberName || '')),
     universityId: escapeHtml(cert?.universityId || ''),
     department: escapeHtml(cert?.department || ''),
     session: escapeHtml(cert?.session || ''),
@@ -184,7 +185,7 @@ export function buildTemplateValues(cert: any, opts: TemplateValuesOptions = {})
     contributionDetails: buildContributionDetails(c),
     firstContribution: escapeHtml(formatMonth(c?.firstContribution)),
     lastContribution: escapeHtml(formatMonth(c?.lastContribution)),
-    founderName: escapeHtml(opts.founderName || 'Sayed Atiqur Rahman'),
+    founderName: escapeHtml(formatPersonName(opts.founderName || 'Sayed Atiqur Rahman')),
     founderTitle: escapeHtml('Founder, IIUC-ARMS'),
     nameFont: normalizeFontFamily(cert?.nameFont) || 'Dynalight',
   };

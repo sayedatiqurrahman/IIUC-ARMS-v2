@@ -3,6 +3,7 @@ import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { buildContributionSnapshot } from '@/lib/contributor-data';
 import { config } from '@/lib/config';
 import { DEFAULT_CONTRIBUTOR_SIGNATURE, normalizeContributorLogo, withContributorIssuer } from '@/lib/cert-template';
+import { formatPersonName } from '@/lib/name-format';
 
 export const maxDuration = 60;
 
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
     if (defaultSig) signatory.signatureUrl = defaultSig;
 
     const data = {
-      memberName: snapshot.name,
+      memberName: formatPersonName(snapshot.name),
       email: snapshot.email || null,
       avatarUrl: snapshot.avatarUrl || null,
       githubUrl: snapshot.githubUrl || null,
@@ -111,7 +112,7 @@ export async function POST(req: NextRequest) {
       certificate: {
         certificateId: cert.certificateId,
         githubLogin: cert.githubLogin,
-        memberName: cert.memberName,
+        memberName: formatPersonName(cert.memberName),
         issuedAt: cert.issuedAt,
       },
       contribution: snapshot.totals,
