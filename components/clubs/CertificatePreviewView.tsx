@@ -94,7 +94,7 @@ export default function CertificatePreviewView({ params, certificateId }: { para
           ...baseTheme,
           design: {
             ...(baseTheme.design || {}),
-            fonts: { ...(baseTheme.design?.fonts || {}), nameScriptFont: 'Dynalight', nameSize: 26 },
+            fonts: { ...(baseTheme.design?.fonts || {}), nameScriptFont: c.nameFont || 'Dynalight', nameSize: 26 },
             logoPositions: { left: 'club', right: 'iiuc' },
           },
         }

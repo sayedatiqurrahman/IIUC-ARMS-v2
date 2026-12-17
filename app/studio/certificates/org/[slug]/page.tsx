@@ -64,8 +64,20 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
         if (themesData.themes) setThemes(themesData.themes);
         if (themeRes && themeRes.ok) {
           const savedTheme = await themeRes.json();
-          if (savedTheme.theme?.design) {
-            setSelectedTheme(prev => ({ ...prev, design: savedTheme.theme.design }));
+          if (savedTheme.theme) {
+            setSelectedTheme(prev => ({
+              ...prev,
+              ...savedTheme.theme,
+              colors: { ...prev.colors, ...(savedTheme.theme.colors || {}) },
+              design: {
+                ...(prev.design || {}),
+                ...(savedTheme.theme.design || {}),
+                fonts: {
+                  ...(prev.design?.fonts || {}),
+                  ...(savedTheme.theme.design?.fonts || {}),
+                },
+              },
+            }));
           }
         }
       } catch {}
@@ -282,7 +294,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
               <h3 className="text-sm font-bold text-dark-text mb-3"><i className="fas fa-palette text-qsis mr-2"></i>Certificate Theme</h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                 {themes.map(theme => (
-                  <button key={theme.name} onClick={() => setSelectedTheme(theme)}
+                  <button key={theme.name} onClick={() => handleDesignChange(theme)}
                     className={`p-3 rounded-xl border text-left transition-all text-xs ${
                       selectedTheme.name === theme.name
                         ? 'border-qsis bg-qsis/10 text-qsis'

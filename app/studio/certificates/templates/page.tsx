@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   CERT_TEMPLATE_ATTRIBUTES,
+  CONTRIBUTOR_TEMPLATE_CSS,
+  CONTRIBUTOR_TEMPLATE_HTML,
   EXAMPLE_TEMPLATE_CSS,
   EXAMPLE_TEMPLATE_HTML,
   buildExampleTemplateFile,
@@ -12,6 +14,7 @@ import {
   templateFileName,
 } from '@/lib/cert-template';
 import TemplateCertificate from '@/components/certificates/TemplateCertificate';
+import GoogleFontSelect from '@/components/studio/GoogleFontSelect';
 import { downscaleImage } from '@/lib/image-upload';
 import { useAppStore } from '@/lib/store';
 
@@ -57,6 +60,7 @@ export default function CertificateTemplatesPage() {
   const [clubs, setClubs] = useState<any[]>([]);
   const [previewClubSlug, setPreviewClubSlug] = useState('');
   const [customLogo, setCustomLogo] = useState('');
+  const [nameFont, setNameFont] = useState('Dynalight');
 
   useEffect(() => {
     if (!profile.email) return;
@@ -93,6 +97,7 @@ export default function CertificateTemplatesPage() {
     servicePeriod: 'Jan 2024 – Nov 2026',
     organization: selectedClub?.name || 'IIUC-ARMS',
     organizationLogo: customLogo || selectedClub?.logoUrl || '/arms-logo-icon.png',
+    nameFont: nameFont || 'Dynalight',
     issuedBy: selectedClub?.name || 'IIUC-ARMS',
     issuedAt: new Date().toISOString(),
     githubLogin: 'sayedatiqurrahman',
@@ -104,7 +109,7 @@ export default function CertificateTemplatesPage() {
       lastContribution: '2026-11-01',
     },
     signatories: [{ name: 'Sayed Atiqur Rahman', title: 'Founder', designation: selectedClub?.name || 'IIUC-ARMS' }],
-  }), [selectedClub, customLogo]);
+  }), [selectedClub, customLogo, nameFont]);
 
   async function handlePreviewLogo(file?: File | null) {
     if (!file) return;
@@ -135,6 +140,23 @@ export default function CertificateTemplatesPage() {
     setIsDefault(false);
     setPreviewClubSlug('');
     setCustomLogo('');
+    setNameFont('Dynalight');
+    setCreating(true);
+  }
+
+  function openContributorTheme() {
+    const themeName = 'IIUC-ARMS Contributor (Built-in)';
+    setEditing(null);
+    setName(themeName);
+    setScope('contributor');
+    setHtml(CONTRIBUTOR_TEMPLATE_HTML);
+    setCss(CONTRIBUTOR_TEMPLATE_CSS);
+    setSingleFile(true);
+    setFileContent(buildTemplateFile({ name: themeName, html: CONTRIBUTOR_TEMPLATE_HTML, css: CONTRIBUTOR_TEMPLATE_CSS }));
+    setIsDefault(false);
+    setPreviewClubSlug('');
+    setCustomLogo('');
+    setNameFont('Dynalight');
     setCreating(true);
   }
 
@@ -150,6 +172,7 @@ export default function CertificateTemplatesPage() {
     setIsDefault(!!t.isDefault);
     setPreviewClubSlug('');
     setCustomLogo('');
+    setNameFont('Dynalight');
   }
 
   function setMode(next: boolean) {
@@ -292,6 +315,9 @@ export default function CertificateTemplatesPage() {
             <button onClick={downloadExample} className="rounded-xl border border-dark-border bg-dark-bg2 px-3 py-2 text-[0.75rem] font-semibold text-dark-text2 transition hover:text-qsis hover:border-qsis/40 cursor-pointer">
               <i className="fas fa-download mr-1"></i>Download example.html
             </button>
+            <button onClick={openContributorTheme} className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[0.75rem] font-semibold text-emerald-400 transition hover:bg-emerald-500/20 cursor-pointer">
+              <i className="fas fa-leaf mr-1"></i>Start from Contributor Design
+            </button>
             <button onClick={openCreate} className="rounded-xl bg-qsis px-4 py-2 text-[0.78rem] font-semibold text-white transition hover:brightness-110 cursor-pointer">
               <i className="fas fa-plus mr-1"></i>New Custom Theme
             </button>
@@ -399,6 +425,18 @@ export default function CertificateTemplatesPage() {
                 <div>
                   <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Design Name *</label>
                   <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full px-3 py-2.5 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-sm outline-none focus:border-qsis" />
+                </div>
+                <div>
+                  <GoogleFontSelect
+                    label="Recipient name font (used by {{nameFont}} token or your CSS)"
+                    value={nameFont}
+                    onChange={family => setNameFont(family || 'Dynalight')}
+                    placeholder="Search all Google Fonts..."
+                    defaultLabel="Dynalight (default)"
+                  />
+                  <p className="text-[0.6rem] text-dark-text3 mt-1">
+                    Use <code className="text-qsis">{'{{nameFont}}'}</code> in your CSS, e.g. <code className="text-qsis">font-family: &apos;{`{{nameFont}}`}&apos;, cursive;</code>. Any font named in <code className="text-qsis">font-family</code> is loaded automatically too.
+                  </p>
                 </div>
                 <div>
                   <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Scope</label>

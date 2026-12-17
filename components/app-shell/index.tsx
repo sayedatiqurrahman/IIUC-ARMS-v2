@@ -32,6 +32,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession();
   const pathname = usePathname();
   const router = useRouter();
+  const isPublicCertificateView = !!pathname && (
+    pathname.startsWith('/certificates/') ||
+    pathname.startsWith('/clubs/preview') ||
+    pathname.startsWith('/clubs/verify')
+  );
 
   // Poll scheduled-publish jobs every 5 min (replaces Vercel cron on Hobby plan)
   useScheduledPublishPoller();
@@ -271,13 +276,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     if (data) {
       setOnboardingDone(true);
     } else if (!session || status !== 'authenticated') {
-      // Not logged in — show onboarding modal immediately
-      if (!hasDismissedOnboarding()) setShowOnboarding(true);
+      // Not logged in — show onboarding modal immediately (except on public
+      // certificate preview/verify pages, where the certificate is the focus).
+      if (!hasDismissedOnboarding() && !isPublicCertificateView) setShowOnboarding(true);
       else setOnboardingDone(true);
     }
     // If logged in but no onboarding data, don't show modal yet —
     // the profileLoaded effect below will handle it.
-  }, []);
+  }, [isPublicCertificateView]);
 
   // Open PAT modal when ?action=github-token is in the URL (after auth resolves)
   // For non-logged-in users: URL param survives login redirect, modal opens after return.
@@ -307,7 +313,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
     // Case 1: profile is incomplete — show modal (unless already dismissed)
     if (!hasDept || !hasSem) {
-      if (status === 'authenticated' && !hasDismissedOnboarding()) {
+      if (status === 'authenticated' && !hasDismissedOnboarding() && !isPublicCertificateView) {
         setShowOnboarding(true);
       } else {
         setOnboardingDone(true);
@@ -332,7 +338,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       // Profile changed (e.g. from settings) — silently update onboarding
       setStoreOnboarding({ ...existing, department: dept, semester: semLabel });
     }
-  }, [profileLoaded, profile.department, profile.semester]);
+  }, [profileLoaded, profile.department, profile.semester, isPublicCertificateView]);
 
   // Register service worker for offline/PWA support
   useEffect(() => {
@@ -1208,7 +1214,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* ONBOARDING MODAL */}
-      {showOnboarding && (
+      {showOnboarding && !isPublicCertificateView && (
         <OnboardingModal
           initialDept={profile.department || undefined}
           initialSemester={profile.semester ? (config.semesters.find(s => s.id === profile.semester)?.label || profile.semester) : undefined}

@@ -1,6 +1,8 @@
 // Shared HTML/CSS certificate template engine.
 // Templates use {{placeholder}} tokens which are replaced at render time.
 
+import { googleFontHref, normalizeFontFamily } from './google-fonts';
+
 export interface CertTemplateAttribute {
   key: string;
   label: string;
@@ -44,6 +46,7 @@ export const CERT_TEMPLATE_ATTRIBUTES: CertTemplateAttribute[] = [
   { key: 'lastContribution', label: 'Latest contribution', group: 'contributor', sample: 'Nov 2026', description: 'Month/year of the latest contribution.' },
   { key: 'founderName', label: 'Founder name', group: 'organization', sample: 'Sayed Atiqur Rahman', description: "Founder's name, for signature blocks." },
   { key: 'founderTitle', label: 'Founder title', group: 'organization', sample: 'Founder, IIUC-ARMS', description: "Founder's title." },
+  { key: 'nameFont', label: 'Recipient name font', group: 'system', sample: 'Dynalight', description: 'Google Font family selected for the recipient name (set in the admin / studio font picker).' },
 ];
 
 export const MAX_TEMPLATE_HTML = 200_000;
@@ -183,10 +186,64 @@ export function buildTemplateValues(cert: any, opts: TemplateValuesOptions = {})
     lastContribution: escapeHtml(formatMonth(c?.lastContribution)),
     founderName: escapeHtml(opts.founderName || 'Sayed Atiqur Rahman'),
     founderTitle: escapeHtml('Founder, IIUC-ARMS'),
+    nameFont: normalizeFontFamily(cert?.nameFont) || 'Dynalight',
   };
 }
 
+const BASE_GOOGLE_FONTS = [
+  'Dynalight',
+  'Fleur De Leah',
+  'Great Vibes',
+  'Allura',
+  'Cinzel',
+  'Playfair Display',
+  'Dancing Script',
+];
+const BASE_GOOGLE_FONT_BASE_LINK =
+  'https://fonts.googleapis.com/css2?family=Dynalight&family=Fleur+De+Leah&family=Great+Vibes&family=Allura&family=Cinzel:wght@500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Dancing+Script:wght@600;700&display=swap';
+
+const SYSTEM_FONT_NAMES = new Set([
+  'serif', 'sans-serif', 'cursive', 'monospace', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif',
+  'ui-monospace', 'inherit', 'initial', 'unset', 'revert', 'times', 'times new roman', 'georgia',
+  'arial', 'helvetica', 'helvetica neue', 'segoe ui', 'courier', 'courier new', 'verdana', 'tahoma',
+  'trebuchet ms', 'calibri', 'cambria', 'garamond', 'palatino', 'book antiqua', 'arial black',
+  'impact', 'comic sans ms', 'consolas', 'monaco', 'menlo', 'lucida console', 'optima',
+]);
+
+function extractCssFontFamilies(css: string): string[] {
+  const found: string[] = [];
+  const re = /font-family\s*:\s*([^;}{]+)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(css)) !== null) {
+    for (const raw of match[1].split(',')) {
+      const name = normalizeFontFamily(raw);
+      if (!name) continue;
+      const lower = name.toLowerCase();
+      if (SYSTEM_FONT_NAMES.has(lower) || lower.startsWith('var(') || lower.startsWith('inherit')) continue;
+      found.push(name);
+    }
+  }
+  return found;
+}
+
 export function renderTemplateDocument(html: string, css: string, values: Record<string, string>): string {
+  const nameFont = normalizeFontFamily(values?.nameFont) || 'Dynalight';
+  const safeCss = sanitizeTemplateCss(css || '').replace(/\{\{\s*nameFont\s*\}\}/g, nameFont);
+
+  const baseSet = new Set(BASE_GOOGLE_FONTS.map(f => f.toLowerCase()));
+  const extraFonts: string[] = [];
+  const seenExtra = new Set<string>();
+  const addExtra = (family: string) => {
+    const normalized = normalizeFontFamily(family);
+    const key = normalized.toLowerCase();
+    if (!normalized || baseSet.has(key) || seenExtra.has(key)) return;
+    seenExtra.add(key);
+    extraFonts.push(normalized);
+  };
+  addExtra(nameFont);
+  for (const family of extractCssFontFamilies(safeCss)) addExtra(family);
+  const extraHref = extraFonts.length > 0 ? googleFontHref(extraFonts.slice(0, 12)) : '';
+
   const source = `<!DOCTYPE html>
 <html>
 <head>
@@ -194,8 +251,9 @@ export function renderTemplateDocument(html: string, css: string, values: Record
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Dynalight&family=Fleur+De+Leah&family=Great+Vibes&family=Allura&family=Cinzel:wght@500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Dancing+Script:wght@600;700&display=swap" rel="stylesheet" />
-<style>${sanitizeTemplateCss(css || '')}</style>
+<link href="${BASE_GOOGLE_FONT_BASE_LINK}" rel="stylesheet" />
+${extraHref ? `<link href="${extraHref}" rel="stylesheet" />` : ''}
+<style>${safeCss}</style>
 </head>
 <body>
 ${sanitizeTemplateHtml(html || '')}
@@ -358,7 +416,7 @@ body { font-family: 'Segoe UI', Arial, sans-serif; color: #14261a; }
 .cc-kicker { font-family: Georgia, 'Times New Roman', serif; font-size: 12.5px; letter-spacing: 5px; text-transform: uppercase; color: #4d7c0f; }
 .cc-title { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 33px; font-weight: 700; letter-spacing: 3.6px; color: #14532d; }
 .cc-intro { margin: 15px 0 0; font-size: 13.5px; letter-spacing: 1.2px; color: #56705d; }
-.cc-name { margin-top: 2px; padding: 0 14px; font-family: 'Dynalight', 'Fleur De Leah', cursive; font-size: 64px; font-weight: 400; line-height: 1.2; color: #0f3d21; word-break: break-word; }
+.cc-name { margin-top: 2px; padding: 0 14px; font-family: '{{nameFont}}', 'Dynalight', 'Fleur De Leah', cursive; font-size: 64px; font-weight: 400; line-height: 1.2; color: #0f3d21; word-break: break-word; }
 .cc-rule { width: 310px; height: 2px; margin: 8px auto 12px; background: linear-gradient(90deg, transparent, #65a30d, transparent); }
 .cc-text { max-width: 730px; margin: 0; font-size: 14px; line-height: 1.65; color: #40594a; }
 .cc-text strong { color: #166534; }

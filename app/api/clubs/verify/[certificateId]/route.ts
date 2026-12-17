@@ -249,6 +249,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
               : null,
           organization: 'IIUC-ARMS',
           organizationLogo: effectiveLogo,
+          nameFont: settings?.nameFont || 'Dynalight',
           organizationSlug: 'iiuc-arms',
           githubLogin: contributorCert.githubLogin,
           githubUrl: contributorCert.githubUrl,

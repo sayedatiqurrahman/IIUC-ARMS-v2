@@ -3,6 +3,8 @@ import { getUserEmail } from '@/lib/get-user';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { config } from '@/lib/config';
 import { normalizeContributorLogo, withContributorIssuer } from '@/lib/cert-template';
+import { normalizeFontFamily } from '@/lib/google-fonts';
+import { persistPublicAsset } from '@/lib/github-assets';
 
 const SETTINGS_ID = 'default';
 
@@ -13,6 +15,7 @@ const DEFAULTS = {
   signatoryTitle: 'Founder',
   signatoryDesignation: 'Programming Light · IIUC-ARMS',
   organizationLogo: '/arms-logo.png',
+  nameFont: 'Dynalight',
 };
 
 async function canManage(email: string | null): Promise<boolean> {
@@ -68,6 +71,7 @@ export async function GET(req: NextRequest) {
       ...settings,
       signatoryDesignation: withContributorIssuer(settings.signatoryDesignation),
       organizationLogo: normalizeContributorLogo(settings.organizationLogo),
+      nameFont: normalizeFontFamily(settings.nameFont) || DEFAULTS.nameFont,
     };
     try {
       templates = await prisma.certificateTemplate.findMany({
@@ -98,23 +102,62 @@ export async function PUT(req: NextRequest) {
     const signatoryDesignation = withContributorIssuer(
       String(body?.signatoryDesignation ?? '').trim() || DEFAULTS.signatoryDesignation,
     );
-    const signatureUrl = body?.signatureUrl ? String(body.signatureUrl).trim() : null;
-    const organizationLogo = normalizeContributorLogo(
+    const signatureUrlInput = body?.signatureUrl ? String(body.signatureUrl).trim() : null;
+    const organizationLogoInput = normalizeContributorLogo(
       body?.organizationLogo ? String(body.organizationLogo).trim() : DEFAULTS.organizationLogo,
     );
+    const nameFont = normalizeFontFamily(body?.nameFont) || DEFAULTS.nameFont;
     const templateId = body?.templateId ? String(body.templateId).trim() : null;
 
     if (signatoryName.length > 120 || signatoryTitle.length > 80 || signatoryDesignation.length > 120) {
       return NextResponse.json({ error: 'Signatory text is too long' }, { status: 400 });
     }
-    if (!isSafeImage(signatureUrl)) {
+    if (!isSafeImage(signatureUrlInput)) {
       return NextResponse.json({ error: 'Signature must be a PNG/JPG/WebP image or an https URL' }, { status: 400 });
     }
-    if (!isSafeImage(organizationLogo)) {
+    if (!isSafeImage(organizationLogoInput)) {
       return NextResponse.json({ error: 'Logo must be an image file or an https URL' }, { status: 400 });
     }
 
     const { prisma } = await import('@/lib/prisma');
+
+    // Persist uploaded images to the GitHub repo's public folder so they
+    // survive DB resets/redeploys (falls back to keeping the data URL).
+    let signatureUrl = signatureUrlInput;
+    let organizationLogo = organizationLogoInput;
+    const assetStatus: { signature?: 'github' | 'inline' | 'none'; logo?: 'github' | 'inline' | 'none' } = {};
+    if (signatureUrlInput) {
+      if (/^data:image\//i.test(signatureUrlInput)) {
+        const asset = await persistPublicAsset(req, {
+          dataUrl: signatureUrlInput,
+          kind: 'signature',
+          commitMessage: 'Update contributor certificate signature',
+        }).catch(() => null);
+        if (asset) {
+          signatureUrl = asset.rawUrl;
+          assetStatus.signature = 'github';
+        } else {
+          assetStatus.signature = 'inline';
+        }
+      } else {
+        assetStatus.signature = 'inline';
+      }
+    } else {
+      assetStatus.signature = 'none';
+    }
+    if (organizationLogoInput && /^data:image\//i.test(organizationLogoInput)) {
+      const asset = await persistPublicAsset(req, {
+        dataUrl: organizationLogoInput,
+        kind: 'logo',
+        commitMessage: 'Update contributor certificate logo',
+      }).catch(() => null);
+      if (asset) {
+        organizationLogo = asset.rawUrl;
+        assetStatus.logo = 'github';
+      } else {
+        assetStatus.logo = 'inline';
+      }
+    }
 
     if (templateId) {
       const tpl = await prisma.certificateTemplate.findUnique({
@@ -133,6 +176,7 @@ export async function PUT(req: NextRequest) {
       signatoryTitle,
       signatoryDesignation,
       organizationLogo,
+      nameFont,
       updatedBy: email,
     };
 
@@ -161,7 +205,7 @@ export async function PUT(req: NextRequest) {
       applied = result.count;
     }
 
-    return NextResponse.json({ success: true, settings, applied });
+    return NextResponse.json({ success: true, settings, applied, assetStatus });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to save settings' }, { status: 500 });
   }

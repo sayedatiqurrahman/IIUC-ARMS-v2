@@ -731,6 +731,10 @@ async function renderNameImage(
   await loadGoogleFonts();
 
   const scriptFont = design.fonts.nameScriptFont || 'Great Vibes';
+  try {
+    const { loadGoogleFont } = await import('./google-fonts');
+    await loadGoogleFont(scriptFont);
+  } catch {}
   const nameSizePt = design.fonts.nameSize || 20;
   const nameLarge = name.toUpperCase();
   const maxWmm = SEAL_BODY_W - 12;

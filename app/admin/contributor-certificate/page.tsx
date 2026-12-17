@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import PageLoader from '@/components/PageLoader';
 import TemplateCertificate from '@/components/certificates/TemplateCertificate';
+import GoogleFontSelect from '@/components/studio/GoogleFontSelect';
 import { CONTRIBUTOR_TEMPLATE_CSS, CONTRIBUTOR_TEMPLATE_HTML, normalizeContributorLogo } from '@/lib/cert-template';
 import { downscaleImage } from '@/lib/image-upload';
 import { config } from '@/lib/config';
@@ -31,6 +32,7 @@ interface FormState {
   signatoryTitle: string;
   signatoryDesignation: string;
   organizationLogo: string;
+  nameFont: string;
 }
 
 export default function AdminContributorCertificatePage() {
@@ -60,6 +62,7 @@ export default function AdminContributorCertificatePage() {
     signatoryTitle: 'Founder',
     signatoryDesignation: 'Programming Light · IIUC-ARMS',
     organizationLogo: '/arms-logo.png',
+    nameFont: 'Dynalight',
   });
   const [templates, setTemplates] = useState<TemplateMeta[]>([]);
   const [fullTemplates, setFullTemplates] = useState<FullTemplate[]>([]);
@@ -99,6 +102,7 @@ export default function AdminContributorCertificatePage() {
             signatoryTitle: sData.settings.signatoryTitle || 'Founder',
             signatoryDesignation: sData.settings.signatoryDesignation || 'Programming Light · IIUC-ARMS',
             organizationLogo: normalizeContributorLogo(sData.settings.organizationLogo),
+            nameFont: sData.settings.nameFont || 'Dynalight',
           });
           setTemplates(Array.isArray(sData.templates) ? sData.templates : []);
         }
@@ -135,6 +139,7 @@ export default function AdminContributorCertificatePage() {
     servicePeriod: 'Jan 2024 – Nov 2026',
     organization: 'IIUC-ARMS',
     organizationLogo: normalizeContributorLogo(form.organizationLogo),
+    nameFont: form.nameFont || 'Dynalight',
     issuedBy: 'IIUC-ARMS',
     issuedAt: new Date().toISOString(),
     githubLogin: 'rakibulhasan',
@@ -153,6 +158,7 @@ export default function AdminContributorCertificatePage() {
     }],
   }), [
     form.organizationLogo,
+    form.nameFont,
     form.signatoryName,
     form.signatoryTitle,
     form.signatoryDesignation,
@@ -200,10 +206,13 @@ export default function AdminContributorCertificatePage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) throw new Error(data.error || 'Save failed');
+      const assetNote = data.assetStatus?.signature === 'github' || data.assetStatus?.logo === 'github'
+        ? ' Uploaded image saved to GitHub.'
+        : '';
       setMessage(
-        applyExisting
+        (applyExisting
           ? `Saved. Updated ${data.applied ?? 0} existing certificate${data.applied === 1 ? '' : 's'}.`
-          : 'Saved. New certificates will use these settings.',
+          : 'Saved. New certificates will use these settings.') + assetNote,
       );
     } catch (e: any) {
       setMessage(e?.message || 'Save failed');
@@ -383,6 +392,18 @@ export default function AdminContributorCertificatePage() {
                     </option>
                   ))}
                 </select>
+                <div className="mt-4">
+                  <GoogleFontSelect
+                    label="Recipient name font (any Google Font)"
+                    value={form.nameFont}
+                    onChange={family => setForm(f => ({ ...f, nameFont: family || 'Dynalight' }))}
+                    placeholder="Search all Google Fonts..."
+                    defaultLabel="Dynalight (default)"
+                  />
+                  <p className="text-[0.62rem] text-dark-text3 mt-1">
+                    Saved with your settings and automatically loaded when the certificate is viewed or downloaded.
+                  </p>
+                </div>
                 <div className="mt-2 flex items-center justify-between gap-2 flex-wrap">
                   <p className="text-[0.62rem] text-dark-text3">
                     Upload or edit HTML/CSS designs in the template studio.
@@ -429,6 +450,18 @@ export default function AdminContributorCertificatePage() {
               </div>
               <div className="rounded-xl border border-dark-border bg-white p-2 overflow-hidden">
                 <TemplateCertificate template={previewTemplate} cert={previewCert} />
+              </div>
+              <div className="mt-2 px-1 flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[0.62rem] text-dark-text3">Live public certificate</span>
+                <a
+                  href="/certificates/contributor/sayedatiqurrahman"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[0.68rem] font-semibold text-qsis hover:underline break-all"
+                >
+                  https://arms.iiuc.net/certificates/contributor/sayedatiqurrahman
+                  <i className="fas fa-external-link-alt ml-1 text-[0.58rem]"></i>
+                </a>
               </div>
             </div>
           </div>

@@ -389,9 +389,12 @@ async function main() {
     "signatoryTitle" TEXT NOT NULL DEFAULT 'Founder',
     "signatoryDesignation" TEXT NOT NULL DEFAULT 'Programming Light · IIUC-ARMS',
     "organizationLogo" TEXT NOT NULL DEFAULT '/arms-logo.png',
+    "nameFont" TEXT DEFAULT 'Dynalight',
     "updatedBy" TEXT,
     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`, 'ContributorCertificateSettings table');
+  await safeExec(`ALTER TABLE "ContributorCertificateSettings" ADD COLUMN "nameFont" TEXT DEFAULT 'Dynalight'`, 'ContributorCertificateSettings.nameFont col');
+  await safeExec(`UPDATE "ContributorCertificateSettings" SET "nameFont" = 'Dynalight' WHERE "nameFont" IS NULL OR TRIM("nameFont") = ''`, 'ContributorCertificateSettings nameFont default');
   await safeExec(`UPDATE "ContributorCertificateSettings" SET "organizationLogo" = '/arms-logo.png' WHERE "organizationLogo" IS NULL OR "organizationLogo" = '' OR "organizationLogo" IN ('/pl-logo.png', '/arms-logo-icon.png')`, 'ContributorCertificateSettings organizationLogo update');
   await safeExec(`UPDATE "ContributorCertificate" SET "organizationLogo" = '/arms-logo.png' WHERE "organizationLogo" IS NULL OR "organizationLogo" = '' OR "organizationLogo" IN ('/pl-logo.png', '/arms-logo-icon.png')`, 'ContributorCertificate organizationLogo update');
   await safeExec(`UPDATE "ContributorCertificateSettings" SET "signatoryDesignation" = 'Programming Light · IIUC-ARMS' WHERE "signatoryDesignation" IS NULL OR "signatoryDesignation" IN ('', 'IIUC-ARMS', 'Programming Light')`, 'ContributorCertificateSettings signatoryDesignation update');

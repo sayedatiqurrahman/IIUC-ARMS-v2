@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { CertTheme, DESIGN_DEFAULTS, resolveDesign } from '@/lib/cert-theme';
+import GoogleFontSelect from './GoogleFontSelect';
 
 interface Props {
   theme: CertTheme;
@@ -67,8 +68,19 @@ export default function CertDesignPanel({ theme, onChange }: Props) {
               {input('Subtitle Letter Spacing', design.fonts.titleLetterSpacing, v => set({ fonts: { titleLetterSpacing: Number(v) || undefined } }))}
               {input('Body Size', design.fonts.bodySize, v => set({ fonts: { bodySize: Number(v) || undefined } }))}
               {input('Recipient Name Size', design.fonts.nameSize, v => set({ fonts: { nameSize: Number(v) || undefined } }))}
-              {input('Recipient Script Font', design.fonts.nameScriptFont, v => set({ fonts: { nameScriptFont: v } }), 'Great Vibes')}
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+              <GoogleFontSelect
+                label="Recipient name font (any Google Font)"
+                value={design.fonts.nameScriptFont || 'Great Vibes'}
+                onChange={family => set({ fonts: { nameScriptFont: family || 'Great Vibes' } })}
+                placeholder="Search all Google Fonts..."
+                defaultLabel="Great Vibes (default)"
+              />
+            </div>
+            <p className="text-[0.62rem] text-dark-text3 mt-2">
+              Any Google Font can be selected. The choice is saved with the theme and used for the recipient name in previews and downloads.
+            </p>
           </section>
 
           {/* TOGGLES */}
