@@ -6,6 +6,7 @@ import { DEFAULT_THEME } from '@/lib/cert-theme';
 import { DEFAULT_CONTRIBUTOR_SIGNATURE } from '@/lib/cert-template';
 import TemplateCertificate, { TemplateCertificateHandle } from '@/components/certificates/TemplateCertificate';
 import IssuerBadge from './IssuerBadge';
+import AddToLinkedInButton from '@/components/certificates/AddToLinkedInButton';
 
 export default function CertificatePreviewView({ params, certificateId }: { params?: Promise<{ certificateId: string }>; certificateId?: string }) {
   const [certId, setCertId] = useState('');
@@ -164,7 +165,8 @@ export default function CertificatePreviewView({ params, certificateId }: { para
             </div>
           </div>
           {valid === true && cert && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <AddToLinkedInButton cert={cert} previewLink={previewLink} />
               <button onClick={handleDownloadPNG}
                 className="px-4 py-2 bg-dark-bg3 text-dark-text border border-dark-border rounded-lg text-sm font-semibold hover:border-qsis transition">
                 <i className="fas fa-image mr-1"></i>PNG
