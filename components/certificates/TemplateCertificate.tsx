@@ -16,94 +16,15 @@ interface Props {
   className?: string;
 }
 
-const exportFontLinks = new Map<string, Promise<void>>();
-
-function waitForStylesheetLink(link: HTMLLinkElement): Promise<void> {
-  return new Promise<void>((resolve) => {
-    if (link.sheet) {
-      resolve();
-      return;
-    }
-    let settled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      resolve();
-    };
-    link.addEventListener('load', finish, { once: true });
-    link.addEventListener('error', finish, { once: true });
-    timer = setTimeout(finish, 6000);
-  });
-}
-
-function ensureParentStylesheetLink(href: string): Promise<void> {
-  if (typeof document === 'undefined' || !href) return Promise.resolve();
-  const cached = exportFontLinks.get(href);
-  if (cached) return cached;
-  const promise = (async () => {
-    let link = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'))
-      .find(el => el.href === href || el.getAttribute('href') === href);
-    if (!link) {
-      link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = href;
-      link.setAttribute('data-cert-export-font', '1');
-      document.head.appendChild(link);
-    }
-    await waitForStylesheetLink(link);
-  })();
-  exportFontLinks.set(href, promise);
-  return promise;
-}
-
-function syncExportFontFaceRules(sourceDoc: Document) {
-  if (typeof document === 'undefined') return;
-  const rules: string[] = [];
-  for (const sheet of Array.from(sourceDoc.styleSheets || [])) {
-    try {
-      for (const rule of Array.from(sheet.cssRules || [])) {
-        if (rule.type === CSSRule.FONT_FACE_RULE) rules.push(rule.cssText);
-      }
-    } catch {}
-  }
-  let style = document.getElementById('cert-export-font-faces') as HTMLStyleElement | null;
-  if (rules.length === 0) {
-    if (style) style.textContent = '';
-    return;
-  }
-  if (!style) {
-    style = document.createElement('style');
-    style.id = 'cert-export-font-faces';
-    document.head.appendChild(style);
-  }
-  style.textContent = rules.join('\n');
-}
-
-async function prepareExportFonts(iframe: HTMLIFrameElement): Promise<Set<string>> {
-  const doc = iframe.contentDocument;
-  if (!doc) return new Set();
-  const links = Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
-  await Promise.all(links.map(waitForStylesheetLink));
-  syncExportFontFaceRules(doc);
-  const hrefs = new Set(links.map(link => link.href).filter(Boolean));
-  await Promise.all(Array.from(hrefs).map(ensureParentStylesheetLink));
-  return hrefs;
-}
+const exportStylesId = 'cert-export-styles';
+const exportContainerId = 'cert-export-container';
 
 async function waitForFrame(iframe: HTMLIFrameElement): Promise<HTMLElement> {
   const doc = iframe.contentDocument;
   const body = doc?.body;
   if (!doc || !body) throw new Error('Certificate frame is not ready');
 
-  const links = Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
-  await Promise.all(links.map(waitForStylesheetLink));
-
-  try {
-    await (doc as any).fonts?.ready;
-  } catch {}
-
+  // Wait for images
   const images = Array.from(doc.images || []);
   await Promise.all(
     images.map((img) =>
@@ -115,6 +36,11 @@ async function waitForFrame(iframe: HTMLIFrameElement): Promise<HTMLElement> {
           }),
     ),
   );
+
+  // Wait for fonts
+  try {
+    await (doc as any).fonts?.ready;
+  } catch {}
 
   await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   return body;
@@ -173,21 +99,87 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
   async function renderPng(): Promise<{ dataUrl: string; width: number; height: number }> {
     const iframe = iframeRef.current;
     if (!iframe) throw new Error('Certificate frame is not ready');
-    const body = await waitForFrame(iframe);
-    const fontHrefs = await prepareExportFonts(iframe);
-    const width = Math.max(body.scrollWidth, body.offsetWidth, 1123);
-    const height = Math.max(body.scrollHeight, body.offsetHeight, 794);
-    const { toPng } = await import('dom-to-image-more');
-    const dataUrl = await toPng(body, {
-      quality: 1,
-      bgcolor: '#ffffff',
-      width,
-      height,
-      style: { transform: 'none', margin: '0' },
-      loadExternalStyleSheet: (href: string) => fontHrefs.has(href),
-      ignoreCSSRuleErrors: true,
+    const iframeDoc = iframe.contentDocument;
+    if (!iframeDoc) throw new Error('Iframe document not accessible');
+
+    // 1. Wait for everything in iframe
+    await waitForFrame(iframe);
+
+    // 2. Prepare parent context for capture
+    // Copy font links
+    const links = Array.from(iframeDoc.querySelectorAll('link[rel="stylesheet"]')) as HTMLLinkElement[];
+    for (const link of links) {
+      if (!document.querySelector(`link[href="${link.href}"]`)) {
+        const l = document.createElement('link');
+        l.rel = 'stylesheet';
+        l.href = link.href;
+        document.head.appendChild(l);
+      }
+    }
+
+    // Create hidden container in parent
+    let container = document.getElementById(exportContainerId);
+    if (!container) {
+      container = document.createElement('div');
+      container.id = exportContainerId;
+      document.body.appendChild(container);
+    }
+    Object.assign(container.style, {
+      position: 'fixed',
+      left: '-9999px',
+      top: '0',
+      width: '1123px',
+      height: '794px',
+      overflow: 'hidden',
+      background: 'white',
+      zIndex: '-100',
     });
-    return { dataUrl, width, height };
+    container.innerHTML = iframeDoc.body.innerHTML;
+
+    // Isolate and inject styles
+    const rawCss = Array.from(iframeDoc.querySelectorAll('style')).map((s) => s.textContent).join('\n');
+    const prefixedCss = rawCss.replace(/([^\r\n,{}]+)(?=[^{}]*{)/g, (match) => {
+      return match
+        .split(',')
+        .map((s) => {
+          const part = s.trim();
+          if (!part || part.startsWith('@')) return part;
+          const selector = part.replace(/\b(html|body)\b/g, `#${exportContainerId}`);
+          return selector === `#${exportContainerId}` ? selector : `#${exportContainerId} ${selector}`;
+        })
+        .join(', ');
+    });
+
+    let styleTag = document.getElementById(exportStylesId) as HTMLStyleElement;
+    if (!styleTag) {
+      styleTag = document.createElement('style');
+      styleTag.id = exportStylesId;
+      document.head.appendChild(styleTag);
+    }
+    styleTag.textContent = prefixedCss;
+
+    try {
+      // 3. Final wait for parent
+      await document.fonts.ready;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      // 4. Capture
+      const { toPng } = await import('dom-to-image-more');
+      const dataUrl = await toPng(container, {
+        width: 1123,
+        height: 794,
+        quality: 1,
+        bgcolor: '#ffffff',
+        pixelRatio: 2,
+        loadExternalStyleSheet: (href) => href.includes('fonts.googleapis.com'),
+        ignoreCSSRuleErrors: true,
+      });
+
+      return { dataUrl, width: 1123, height: 794 };
+    } finally {
+      container.innerHTML = '';
+      styleTag.textContent = '';
+    }
   }
 
   useImperativeHandle(

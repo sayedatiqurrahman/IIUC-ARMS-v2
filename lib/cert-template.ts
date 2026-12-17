@@ -304,13 +304,13 @@ body { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; color: #1a1a2e; }
 .cert-subtitle { font-size: 16px; letter-spacing: 8px; color: #c9a227; font-weight: 700; }
 .cert-intro { margin-top: 26px; font-size: 17px; letter-spacing: 2px; color: #555; }
 .cert-name { margin-top: 8px; font-family: 'Dynalight', 'Great Vibes', cursive; font-size: 62px; font-weight: 400; line-height: 1.05; color: #1a1a2e; text-align: center; word-break: break-word; }
-.cert-org-inline { color: #555; font-size: 14px; }
+.cert-org-inline { color: #555; font-size: 14px; white-space: nowrap; }
 .cert-rule { width: 62%; height: 2px; background: linear-gradient(90deg, transparent, #c9a227, transparent); margin: 10px 0 18px; }
 .cert-body { text-align: center; font-size: 16px; line-height: 1.6; max-width: 760px; color: #333; }
 .cert-body p { margin: 6px 0; }
-.contrib-list { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; font-size: 14px; }
-.contrib-list li { background: #0f766e0d; border: 1px solid #0f766e26; border-radius: 999px; padding: 4px 12px; }
-.cert-meta { font-size: 12px; color: #777; margin-top: 14px !important; }
+.contrib-list { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; font-size: 14px; width: 100%; }
+.contrib-list li { background: #0f766e0d; border: 1px solid #0f766e26; border-radius: 999px; padding: 4px 12px; white-space: nowrap; }
+.cert-meta { font-size: 12px; color: #777; margin-top: 14px !important; white-space: nowrap; }
 .cert-footer { margin-top: auto; width: 100%; display: flex; align-items: flex-end; justify-content: space-between; }
 .cert-sigs { display: flex; gap: 46px; }
 .sig { text-align: center; min-width: 160px; }
@@ -424,13 +424,13 @@ body { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; color: #14261a; }
 .cc-rule { width: 310px; height: 2px; margin: 8px auto 12px; background: linear-gradient(90deg, transparent, #65a30d, transparent); }
 .cc-text { max-width: 730px; margin: 0; font-size: 14px; line-height: 1.65; color: #40594a; }
 .cc-text strong { color: #166534; }
-.cc-role { margin: 11px 0 0; font-size: 10.5px; font-weight: 700; letter-spacing: 1.7px; text-transform: uppercase; color: #166534; }
-.cc-dot { margin: 0 7px; color: #65a30d; }
-.cc-highlights { margin-top: 14px; }
-.contrib-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; max-width: 850px; }
-.contrib-list li { padding: 5px 11px; border: 1px solid #16653426; border-radius: 999px; background: #1665340a; color: #40594a; font-size: 10.8px; }
+.cc-role { margin: 11px 0 0; font-size: 10.5px; font-weight: 700; letter-spacing: 1.7px; text-transform: uppercase; color: #166534; white-space: nowrap; }
+.cc-dot { margin: 0 8px; color: #65a30d; }
+.cc-highlights { margin-top: 14px; width: 100%; }
+.contrib-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; max-width: 900px; width: 100%; }
+.contrib-list li { padding: 5px 12px; border: 1px solid #16653426; border-radius: 999px; background: #1665340a; color: #40594a; font-size: 10.8px; white-space: nowrap; }
 .contrib-list li strong { color: #166534; font-size: 12px; }
-.cc-note { margin: 9px 0 0; font-size: 10.5px; letter-spacing: 0.3px; color: #7b9482; }
+.cc-note { margin: 9px 0 0; font-size: 10.5px; letter-spacing: 0.3px; color: #7b9482; white-space: nowrap; }
 .cc-foot { position: relative; z-index: 1; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-top: 12px; }
 .cc-signature { min-width: 300px; text-align: center; }
 .cc-signature .sig { text-align: center; }
@@ -560,8 +560,8 @@ body { font-family: 'Segoe UI', Arial, sans-serif; color: #1a1a2e; }
 .cert-body { text-align: center; font-size: 16px; line-height: 1.6; max-width: 760px; color: #333; }
 .cert-body p { margin: 6px 0; }
 .contrib-list { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; font-size: 14px; }
-.contrib-list li { background: #0f766e0d; border: 1px solid #0f766e26; border-radius: 999px; padding: 4px 12px; }
-.cert-meta { font-size: 12px; color: #777; margin-top: 14px !important; }
+.contrib-list li { background: #0f766e0d; border: 1px solid #0f766e26; border-radius: 999px; padding: 4px 12px; white-space: nowrap; }
+.cert-meta { font-size: 12px; color: #777; margin-top: 14px !important; white-space: nowrap; }
 
 /* Footer: signatures + verification QR */
 .cert-footer { margin-top: auto; width: 100%; display: flex; align-items: flex-end; justify-content: space-between; }
