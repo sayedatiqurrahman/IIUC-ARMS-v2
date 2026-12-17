@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getUserEmail } from '@/lib/get-user';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { config } from '@/lib/config';
-import { normalizeContributorLogo, withContributorIssuer } from '@/lib/cert-template';
+import { DEFAULT_CONTRIBUTOR_SIGNATURE, normalizeContributorLogo, withContributorIssuer } from '@/lib/cert-template';
 import { normalizeFontFamily } from '@/lib/google-fonts';
 import { persistPublicAsset } from '@/lib/github-assets';
 
@@ -10,7 +10,7 @@ const SETTINGS_ID = 'default';
 
 const DEFAULTS = {
   templateId: null as string | null,
-  signatureUrl: null as string | null,
+  signatureUrl: DEFAULT_CONTRIBUTOR_SIGNATURE as string | null,
   signatoryName: config.founderName,
   signatoryTitle: 'Founder',
   signatoryDesignation: 'Programming Light · IIUC-ARMS',
@@ -43,7 +43,11 @@ function isSafeImage(value: string | null | undefined): boolean {
   if (/^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,[a-z0-9+/=\s]+$/i.test(v)) {
     return v.length <= 1_800_000;
   }
-  return /^https?:\/\/[^\s]+$/i.test(v) && v.length <= 1000;
+  if (/^https?:\/\/[^\s]+$/i.test(v)) return v.length <= 1000;
+  // Public assets served from this app (e.g. /arms-logo.png, /iiuc-logo.png,
+  // /uploads/...) are valid relative image URLs. Reject path traversal.
+  if (/^\/(?!\/)[^\s]*$/.test(v)) return v.length <= 1000 && !v.includes('..');
+  return false;
 }
 
 export async function GET(req: NextRequest) {
@@ -67,8 +71,12 @@ export async function GET(req: NextRequest) {
     } catch {
       // Table not migrated yet — still return editable defaults.
     }
+    const storedSignature = settings.signatureUrl;
     settings = {
       ...settings,
+      // Legacy rows with NULL get the bundled default signature; an explicit
+      // empty string means the admin removed the signature.
+      signatureUrl: storedSignature === '' ? '' : (storedSignature || DEFAULT_CONTRIBUTOR_SIGNATURE),
       signatoryDesignation: withContributorIssuer(settings.signatoryDesignation),
       organizationLogo: normalizeContributorLogo(settings.organizationLogo),
       nameFont: normalizeFontFamily(settings.nameFont) || DEFAULTS.nameFont,
@@ -102,7 +110,9 @@ export async function PUT(req: NextRequest) {
     const signatoryDesignation = withContributorIssuer(
       String(body?.signatoryDesignation ?? '').trim() || DEFAULTS.signatoryDesignation,
     );
-    const signatureUrlInput = body?.signatureUrl ? String(body.signatureUrl).trim() : null;
+    const hasSignatureField = !!body && Object.prototype.hasOwnProperty.call(body, 'signatureUrl');
+    const signatureRaw = hasSignatureField ? body.signatureUrl : DEFAULTS.signatureUrl;
+    const signatureUrlInput = signatureRaw == null ? null : String(signatureRaw).trim();
     const organizationLogoInput = normalizeContributorLogo(
       body?.organizationLogo ? String(body.organizationLogo).trim() : DEFAULTS.organizationLogo,
     );

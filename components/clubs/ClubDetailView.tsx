@@ -899,7 +899,7 @@ export default function ClubDetailView({ params }: { params: Promise<{ slug: str
                     <div className="border-t border-dark-border px-4 py-2 flex items-center justify-between text-xs text-dark-text2">
                       <span><i className="fas fa-shield-check mr-1 text-green-400"></i>Verified by IIUC-ARMS</span>
                       <div className="flex gap-3">
-                        <a href={`/clubs/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer" className="hover:text-qsis transition font-semibold">View</a>
+                        <a href={`/certificate/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer" className="hover:text-qsis transition font-semibold">View</a>
                         <button onClick={() => downloadCertPDF(toCertPDFData(cert))} className="hover:text-yellow-400 transition font-semibold">PDF</button>
                       </div>
                     </div>
@@ -1384,7 +1384,7 @@ export default function ClubDetailView({ params }: { params: Promise<{ slug: str
                                     <span className="text-dark-text truncate">{c.memberName}</span>
                                     <span className="text-dark-text2/60 shrink-0">{c.universityId}</span>
                                     <span className="ml-auto flex items-center gap-1.5 shrink-0">
-                                      <a href={`/clubs/preview/${c.certificateId}`} target="_blank" rel="noopener noreferrer"
+                                      <a href={`/certificate/preview/${c.certificateId}`} target="_blank" rel="noopener noreferrer"
                                         className="text-qsis hover:text-qsis no-underline" title="View & verify">
                                         <i className="fas fa-external-link-alt"></i>
                                       </a>
@@ -1501,7 +1501,7 @@ export default function ClubDetailView({ params }: { params: Promise<{ slug: str
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <a href={`/clubs/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
+                            <a href={`/certificate/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
                               className="w-8 h-8 flex items-center justify-center bg-qsis/15 text-qsis border border-qsis/30 rounded-lg hover:bg-qsis/20 transition no-underline">
                               <i className="fas fa-external-link-alt text-xs"></i>
                             </a>
@@ -1509,7 +1509,7 @@ export default function ClubDetailView({ params }: { params: Promise<{ slug: str
                               className="w-8 h-8 flex items-center justify-center bg-red-600/15 text-red-400 border border-red-500/30 rounded-lg hover:bg-red-600/25 transition">
                               <i className="fas fa-file-pdf text-xs"></i>
                             </button>
-                            <a href={`/clubs/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
+                            <a href={`/certificate/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
                               className="w-8 h-8 flex items-center justify-center bg-dark-bg3 text-dark-text border border-dark-border rounded-lg hover:border-qsis transition no-underline"
                               title="View certificate design">
                               <i className="fas fa-eye text-xs"></i>

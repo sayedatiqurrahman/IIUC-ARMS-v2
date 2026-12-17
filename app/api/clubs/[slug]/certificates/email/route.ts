@@ -142,7 +142,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       continue;
     }
 
-    const verifyUrl = `${origin}/clubs/preview/${cert.certificateId}`;
+    const verifyUrl = `${origin}/certificate/preview/${cert.certificateId}`;
     const tokenVars: Record<string, string> = {
       name: cert.memberName || 'there',
       email: recipient,

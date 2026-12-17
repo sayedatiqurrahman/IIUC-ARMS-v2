@@ -42,9 +42,10 @@ async function getBaseSha(token: string, owner: string, repo: string, branch: st
 }
 
 /**
- * Persist an uploaded image data URL to the application repository's public
- * folder so it survives database resets and redeploys. Falls back to null when
- * no write-capable GitHub credential is available (caller then keeps the data URL).
+ * Persist an uploaded image data URL to the GitHub file-manager repository
+ * (config.repo, under upload_academic_files/certificates) and return a stable
+ * raw GitHub URL that is stored in the database. Falls back to null when no
+ * write-capable GitHub credential is available (caller then keeps the data URL).
  */
 export async function persistPublicAsset(
   req: NextRequest,
@@ -54,10 +55,10 @@ export async function persistPublicAsset(
   if (!parsed) return null;
 
   const owner = config.owner;
-  const repo = config.sourceRepo;
+  const repo = config.repo;
   const hash = createHash('sha256').update(parsed.buffer).digest('hex').slice(0, 12);
   const filename = `${options.kind}-${hash}.${parsed.ext}`;
-  const repoPath = `public/uploads/certificates/${filename}`;
+  const repoPath = `${config.uploadPath}/certificates/${filename}`;
 
   const tokens: string[] = [];
   try {

@@ -150,7 +150,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
         const urls: Record<string, string> = {};
         for (const cert of data.certificates) {
           urls[cert.certificateId] = await QRCode.toDataURL(
-            `${typeof window !== 'undefined' ? window.location.origin : 'https://arms.iiuc.net'}/clubs/preview/${cert.certificateId}`,
+            `${typeof window !== 'undefined' ? window.location.origin : 'https://arms.iiuc.net'}/certificate/preview/${cert.certificateId}`,
             { width: 200, margin: 2 }
           );
         }
@@ -472,7 +472,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <a href={`/clubs/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
+                        <a href={`/certificate/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
                           className="w-8 h-8 flex items-center justify-center bg-qsis/15 text-qsis border border-qsis/30 rounded-lg hover:bg-qsis/25 transition no-underline">
                           <i className="fas fa-external-link-alt text-xs"></i>
                         </a>
@@ -480,7 +480,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                           className="w-8 h-8 flex items-center justify-center bg-red-500/15 text-red-400 border border-red-500/30 rounded-lg hover:bg-red-500/25 transition">
                           <i className="fas fa-file-pdf text-xs"></i>
                         </button>
-                        <a href={`/clubs/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
+                        <a href={`/certificate/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
                           className="w-8 h-8 flex items-center justify-center bg-dark-bg3 text-dark-text border border-dark-border rounded-lg hover:border-qsis transition no-underline">
                           <i className="fas fa-eye text-xs"></i>
                         </a>
@@ -528,7 +528,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                     <div className="min-w-0 flex-1">
                       <p className="font-mono text-sm font-bold text-dark-text">{cert.certificateId}</p>
                       <p className="text-xs text-dark-text2">{cert.memberName} &middot; {cert.universityId}</p>
-                      <a href={`/clubs/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
+                      <a href={`/certificate/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
                         className="text-[0.65rem] text-qsis hover:underline no-underline mt-1 inline-block">
                         <i className="fas fa-external-link-alt mr-1"></i>Verify
                       </a>

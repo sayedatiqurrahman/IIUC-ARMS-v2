@@ -688,7 +688,7 @@ async function drawFooter(p: any, t: CertTheme, data: CertPDFData, siteUrl: stri
 
   if (!qrEnabled) return;
 
-  const qrUrl = `${siteUrl}/clubs/preview/${data.certificateId}`;
+  const qrUrl = `${siteUrl}/certificate/preview/${data.certificateId}`;
   let qrDataUrl: string | undefined;
   try {
     qrDataUrl = await QRCode.toDataURL(qrUrl, {
@@ -1258,7 +1258,7 @@ async function renderCertificateCanvas(data: CertPDFData): Promise<string> {
   if (qrOn) {
     const { default: QRCode } = await import('qrcode');
     try {
-      const qrUrl = `${data.siteUrl || 'https://arms.iiuc.net'}/clubs/preview/${data.certificateId}`;
+      const qrUrl = `${data.siteUrl || 'https://arms.iiuc.net'}/certificate/preview/${data.certificateId}`;
       const qrDataUrl = await QRCode.toDataURL(qrUrl, { width: 640, margin: 4, errorCorrectionLevel: 'H', color: { dark: '#1a1a2e', light: '#ffffff' } });
       const qrSize = QR_SIZE_MM * EXPORT_PX_PER_MM;
       const qrX = C.cx - qrSize / 2, qrY = bandTopPx;

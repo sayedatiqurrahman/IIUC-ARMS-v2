@@ -34,6 +34,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const isPublicCertificateView = !!pathname && (
     pathname.startsWith('/certificates/') ||
+    pathname.startsWith('/certificate/preview') ||
+    pathname.startsWith('/certificate/verify') ||
     pathname.startsWith('/clubs/preview') ||
     pathname.startsWith('/clubs/verify')
   );

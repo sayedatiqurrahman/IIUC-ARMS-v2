@@ -7,7 +7,7 @@ import { useSession } from 'next-auth/react';
 import PageLoader from '@/components/PageLoader';
 import TemplateCertificate from '@/components/certificates/TemplateCertificate';
 import GoogleFontSelect from '@/components/studio/GoogleFontSelect';
-import { CONTRIBUTOR_TEMPLATE_CSS, CONTRIBUTOR_TEMPLATE_HTML, normalizeContributorLogo } from '@/lib/cert-template';
+import { CONTRIBUTOR_TEMPLATE_CSS, CONTRIBUTOR_TEMPLATE_HTML, DEFAULT_CONTRIBUTOR_SIGNATURE, normalizeContributorLogo } from '@/lib/cert-template';
 import { downscaleImage } from '@/lib/image-upload';
 import { config } from '@/lib/config';
 import { useAppStore } from '@/lib/store';
@@ -57,7 +57,7 @@ export default function AdminContributorCertificatePage() {
 
   const [form, setForm] = useState<FormState>({
     templateId: '',
-    signatureUrl: '',
+    signatureUrl: DEFAULT_CONTRIBUTOR_SIGNATURE,
     signatoryName: config.founderName,
     signatoryTitle: 'Founder',
     signatoryDesignation: 'Programming Light · IIUC-ARMS',
@@ -97,7 +97,7 @@ export default function AdminContributorCertificatePage() {
         if (sData?.success && sData.settings) {
           setForm({
             templateId: sData.settings.templateId || '',
-            signatureUrl: sData.settings.signatureUrl || '',
+            signatureUrl: sData.settings.signatureUrl === '' ? '' : (sData.settings.signatureUrl || DEFAULT_CONTRIBUTOR_SIGNATURE),
             signatoryName: sData.settings.signatoryName || config.founderName,
             signatoryTitle: sData.settings.signatoryTitle || 'Founder',
             signatoryDesignation: sData.settings.signatoryDesignation || 'Programming Light · IIUC-ARMS',
@@ -208,7 +208,9 @@ export default function AdminContributorCertificatePage() {
       if (!res.ok || !data.success) throw new Error(data.error || 'Save failed');
       const assetNote = data.assetStatus?.signature === 'github' || data.assetStatus?.logo === 'github'
         ? ' Uploaded image saved to GitHub.'
-        : '';
+        : (form.signatureUrl.startsWith('data:') || form.organizationLogo.startsWith('data:'))
+          ? ' GitHub upload unavailable — image kept inline.'
+          : '';
       setMessage(
         (applyExisting
           ? `Saved. Updated ${data.applied ?? 0} existing certificate${data.applied === 1 ? '' : 's'}.`
@@ -328,6 +330,19 @@ export default function AdminContributorCertificatePage() {
                     className="hidden"
                     onChange={e => uploadSignature(e.target.files?.[0])}
                   />
+                </div>
+                <div className="mt-3">
+                  <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Signature image URL</label>
+                  <input
+                    type="text"
+                    value={form.signatureUrl.startsWith('data:') ? '' : form.signatureUrl}
+                    onChange={e => setForm(f => ({ ...f, signatureUrl: e.target.value.trim() }))}
+                    placeholder="https://raw.githubusercontent.com/.../signature.png"
+                    className="w-full px-3 py-2 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-xs outline-none focus:border-qsis"
+                  />
+                  <p className="text-[0.6rem] text-dark-text3 mt-1">
+                    Upload a file or paste a direct image URL. Uploaded files are saved to the GitHub file-manager repository on save.
+                  </p>
                 </div>
                 <p className="text-[0.62rem] text-dark-text3 mt-2">
                   Transparent PNG works best. The image is downscaled automatically and printed above the signature line. Without an upload the signature line stays blank (no canned signature).

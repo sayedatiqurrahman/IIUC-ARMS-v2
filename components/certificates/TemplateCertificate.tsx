@@ -75,7 +75,7 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
   const resolvedSiteUrl = siteUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://arms.iiuc.net');
 
   useEffect(() => {
-    const url = `${resolvedSiteUrl}/clubs/preview/${cert?.certificateId || ''}`;
+    const url = `${resolvedSiteUrl}/certificate/preview/${cert?.certificateId || ''}`;
     QRCode.toDataURL(url, {
       width: 320,
       margin: 2,

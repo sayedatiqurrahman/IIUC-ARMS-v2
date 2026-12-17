@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
-import { CONTRIBUTOR_TEMPLATE_CSS, CONTRIBUTOR_TEMPLATE_HTML, normalizeContributorLogo, withContributorIssuer } from '@/lib/cert-template';
+import { CONTRIBUTOR_TEMPLATE_CSS, CONTRIBUTOR_TEMPLATE_HTML, DEFAULT_CONTRIBUTOR_SIGNATURE, normalizeContributorLogo, withContributorIssuer } from '@/lib/cert-template';
 import type { PrismaClient } from '@prisma/client';
 
 const BUILTIN_CONTRIBUTOR_TEMPLATE = {
@@ -195,13 +195,18 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
           designation: withContributorIssuer(settings.signatoryDesignation || 'Programming Light'),
           autoSignature: false,
         };
-        if (settings.signatureUrl) sig.signatureUrl = settings.signatureUrl;
+        // Legacy NULL uses the bundled default signature; '' means removed.
+        const effectiveSignature = settings.signatureUrl === ''
+          ? ''
+          : (settings.signatureUrl || DEFAULT_CONTRIBUTOR_SIGNATURE);
+        if (effectiveSignature) sig.signatureUrl = effectiveSignature;
         signatories = [sig];
       } else {
         signatories = signatories.map((s: any) => ({
           ...s,
           title: s?.title || 'Founder',
           designation: withContributorIssuer(s?.designation),
+          signatureUrl: s?.signatureUrl || DEFAULT_CONTRIBUTOR_SIGNATURE,
           autoSignature: false,
         }));
         if (signatories.length === 0) {
@@ -209,6 +214,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
             name: 'Sayed Atiqur Rahman',
             title: 'Founder',
             designation: withContributorIssuer('Programming Light'),
+            signatureUrl: DEFAULT_CONTRIBUTOR_SIGNATURE,
             autoSignature: false,
           }];
         }

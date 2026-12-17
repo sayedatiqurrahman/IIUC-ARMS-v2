@@ -363,7 +363,7 @@ export default function IssueCertView({ params }: { params: Promise<{ slug: stri
         const urls: Record<string, string> = {};
         for (const cert of data.certificates) {
           urls[cert.certificateId] = await QRCode.toDataURL(
-            `${typeof window !== 'undefined' ? window.location.origin : 'https://arms.iiuc.net'}/clubs/preview/${cert.certificateId}`,
+            `${typeof window !== 'undefined' ? window.location.origin : 'https://arms.iiuc.net'}/certificate/preview/${cert.certificateId}`,
             { width: 200, margin: 2 }
           );
         }
@@ -962,7 +962,7 @@ export default function IssueCertView({ params }: { params: Promise<{ slug: stri
                         {cert.email && <div className="col-span-2"><span className="text-dark-text2">Email:</span> <span className="text-dark-text">{cert.email}</span></div>}
                       </div>
                       <div className="mt-3 flex gap-2 flex-wrap">
-                        <a href={`/clubs/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
+                        <a href={`/certificate/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
                           className="px-3 py-1.5 bg-qsis/10 text-qsis border border-qsis/30 rounded-lg text-xs font-semibold hover:bg-qsis/20 transition no-underline">
                           <i className="fas fa-external-link-alt mr-1"></i>Verify
                         </a>
@@ -970,7 +970,7 @@ export default function IssueCertView({ params }: { params: Promise<{ slug: stri
                           className="px-3 py-1.5 bg-qsis/10 text-qsis border border-qsis/30 rounded-lg text-xs font-semibold hover:bg-qsis/20 transition">
                           <i className="fas fa-file-pdf mr-1"></i>PDF
                         </button>
-                        <a href={`/clubs/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
+                        <a href={`/certificate/preview/${cert.certificateId}`} target="_blank" rel="noopener noreferrer"
                           className="px-3 py-1.5 bg-dark-bg3 text-dark-text border border-dark-border rounded-lg text-xs font-semibold hover:border-qsis transition no-underline">
                           <i className="fas fa-eye mr-1"></i>View
                         </a>

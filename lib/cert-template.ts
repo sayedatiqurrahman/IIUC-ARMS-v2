@@ -27,7 +27,7 @@ export const CERT_TEMPLATE_ATTRIBUTES: CertTemplateAttribute[] = [
   { key: 'issuedAtLong', label: 'Issue date (long)', group: 'certificate', sample: 'November 8, 2026', description: 'Issue date in long human-readable format.' },
   { key: 'signatoriesHtml', label: 'Signatories block (HTML)', group: 'system', sample: '<div class="sig">...</div>', description: 'Ready-made HTML block with every signatory (name, title, designation). Place it where the signature line belongs.' },
   { key: 'qrCode', label: 'Verification QR code (HTML)', group: 'system', sample: '<img src="data:image/png;base64,...">', description: 'Ready-made <img> QR code linking to the public verification page.' },
-  { key: 'verifyUrl', label: 'Verification URL', group: 'system', sample: 'https://arms.iiuc.net/clubs/preview/IIUC-...', description: 'Plain verification URL. Use it in a link; use {{qrCode}} for the QR image.' },
+  { key: 'verifyUrl', label: 'Verification URL', group: 'system', sample: 'https://arms.iiuc.net/certificate/preview/IIUC-...', description: 'Plain verification URL. Use it in a link; use {{qrCode}} for the QR image.' },
   { key: 'siteUrl', label: 'Site URL', group: 'system', sample: 'https://arms.iiuc.net', description: 'Base URL of the IIUC-ARMS site.' },
   { key: 'githubLogin', label: 'GitHub username', group: 'contributor', sample: 'sayedatiqurrahman', description: "Contributor's GitHub username." },
   { key: 'githubUrl', label: 'GitHub profile URL', group: 'contributor', sample: 'https://github.com/sayedatiqurrahman', description: "Contributor's GitHub profile URL." },
@@ -146,7 +146,7 @@ export interface TemplateValuesOptions {
 export function buildTemplateValues(cert: any, opts: TemplateValuesOptions = {}): Record<string, string> {
   const c = cert?.contributionData || null;
   const siteUrl = opts.siteUrl || 'https://arms.iiuc.net';
-  const verifyUrl = `${siteUrl}/clubs/preview/${cert?.certificateId || ''}`;
+  const verifyUrl = `${siteUrl}/certificate/preview/${cert?.certificateId || ''}`;
   const commits = c?.totals ? (c.totals.code || 0) + (c.totals.data || 0) : 0;
 
   return {
@@ -384,6 +384,8 @@ export const CONTRIBUTOR_TEMPLATE_HTML = `<div class="cc-cert">
 // always the IIUC-ARMS mark. Older certificates stored the Programming Light
 // logo here — normalize those (and empty values) to the IIUC-ARMS logo.
 export const CONTRIBUTOR_MAIN_LOGO = '/arms-logo.png';
+// Default founder signature bundled with the app; admin uploads/URLs override it.
+export const DEFAULT_CONTRIBUTOR_SIGNATURE = '/personal-online-signature.png';
 export function normalizeContributorLogo(value?: string | null): string {
   const v = (value || '').trim();
   if (!v || v === '/pl-logo.png' || v === '/arms-logo-icon.png') return CONTRIBUTOR_MAIN_LOGO;

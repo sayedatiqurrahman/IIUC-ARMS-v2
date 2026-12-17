@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CertPDFData, exportCertificateImage, downloadCertPDF, downloadCertPNG } from '@/lib/club-cert-pdf';
 import { DEFAULT_THEME } from '@/lib/cert-theme';
+import { DEFAULT_CONTRIBUTOR_SIGNATURE } from '@/lib/cert-template';
 import TemplateCertificate, { TemplateCertificateHandle } from '@/components/certificates/TemplateCertificate';
 import IssuerBadge from './IssuerBadge';
 
@@ -78,7 +79,7 @@ export default function CertificatePreviewView({ params, certificateId }: { para
     const rawSignatories = Array.isArray(c.signatories) && c.signatories.length > 0
       ? c.signatories
       : isContributor
-        ? [{ name: 'Sayed Atiqur Rahman', title: 'Founder', designation: 'Programming Light · IIUC-ARMS' }]
+        ? [{ name: 'Sayed Atiqur Rahman', title: 'Founder', designation: 'Programming Light · IIUC-ARMS', signatureUrl: DEFAULT_CONTRIBUTOR_SIGNATURE }]
         : [];
     // Contributor certificates never fall back to the canned auto-signature;
     // only the admin-uploaded signature image is shown.
@@ -137,6 +138,10 @@ export default function CertificatePreviewView({ params, certificateId }: { para
       else downloadCertPNG(toCertPDFData(cert));
     } catch { alert('Failed to download PNG'); }
   }
+
+  const previewLink = cert?.certificateId
+    ? `${typeof window !== 'undefined' ? window.location.origin : 'https://arms.iiuc.net'}/certificate/preview/${cert.certificateId}`
+    : '';
 
   const row = (label: string, value: React.ReactNode, mono = false) => (
     <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4 text-sm">
@@ -208,6 +213,11 @@ export default function CertificatePreviewView({ params, certificateId }: { para
               <h2 className="text-sm font-bold text-dark-text mb-4"><i className="fas fa-info-circle text-qsis mr-2"></i>Certificate Details</h2>
               <div className="space-y-2.5">
                 {row('Certificate ID', cert.certificateId, true)}
+                {row('Preview Link', (
+                  <a href={previewLink} className="text-qsis hover:underline break-all">
+                    {previewLink}
+                  </a>
+                ))}
                 {row('Member Name', cert.memberName)}
                 {row('University ID', cert.universityId, true)}
                 {cert.source !== 'contributor' && cert.department && row('Department', cert.department)}

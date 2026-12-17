@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { buildContributionSnapshot } from '@/lib/contributor-data';
 import { config } from '@/lib/config';
-import { normalizeContributorLogo, withContributorIssuer } from '@/lib/cert-template';
+import { DEFAULT_CONTRIBUTOR_SIGNATURE, normalizeContributorLogo, withContributorIssuer } from '@/lib/cert-template';
 
 export const maxDuration = 60;
 
@@ -53,7 +53,10 @@ export async function POST(req: NextRequest) {
       designation: withContributorIssuer(settings?.signatoryDesignation || config.founderAgency),
       autoSignature: false,
     };
-    if (settings?.signatureUrl) signatory.signatureUrl = settings.signatureUrl;
+    const defaultSig = !settings
+      ? DEFAULT_CONTRIBUTOR_SIGNATURE
+      : (settings.signatureUrl === '' ? '' : (settings.signatureUrl || DEFAULT_CONTRIBUTOR_SIGNATURE));
+    if (defaultSig) signatory.signatureUrl = defaultSig;
 
     const data = {
       memberName: snapshot.name,
@@ -104,7 +107,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       certificateId: cert.certificateId,
-      verifyUrl: `/clubs/preview/${cert.certificateId}`,
+      verifyUrl: `/certificate/preview/${cert.certificateId}`,
       certificate: {
         certificateId: cert.certificateId,
         githubLogin: cert.githubLogin,

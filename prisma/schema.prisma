@@ -495,7 +495,7 @@ model ContributorCertificate {
 model ContributorCertificateSettings {
   id                   String   @id @default("default")
   templateId           String?
-  signatureUrl         String?  // data URL or hosted image URL (admin upload)
+  signatureUrl         String?  @default("/personal-online-signature.png") // data URL, hosted URL or bundled default
   signatoryName        String   @default("Sayed Atiqur Rahman")
   signatoryTitle       String   @default("Founder")
   signatoryDesignation String   @default("Programming Light · IIUC-ARMS")

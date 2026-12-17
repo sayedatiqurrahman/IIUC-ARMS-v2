@@ -358,7 +358,7 @@ export default function EventDetailView({ params }: { params: Promise<{ slug: st
                     <p className="text-xs font-mono font-bold text-dark-text">{c.certificateId}</p>
                     <p className="text-xs text-dark-text2 truncate">{c.memberName} · <span className="font-mono">{c.universityId}</span></p>
                   </div>
-                  <a href={`/clubs/preview/${c.certificateId}`} target="_blank" rel="noopener noreferrer"
+                  <a href={`/certificate/preview/${c.certificateId}`} target="_blank" rel="noopener noreferrer"
                     className="w-8 h-8 flex items-center justify-center bg-qsis/15 text-qsis border border-qsis/30 rounded-lg hover:bg-qsis/20 transition no-underline shrink-0">
                     <i className="fas fa-external-link-alt text-xs"></i>
                   </a>

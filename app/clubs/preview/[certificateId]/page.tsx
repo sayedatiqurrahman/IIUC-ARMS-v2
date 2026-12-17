@@ -1,14 +1,6 @@
-import type { Metadata } from 'next';
-import CertificatePreviewView from '@/components/clubs/CertificatePreviewView';
+import { redirect } from 'next/navigation';
 
-export async function generateMetadata({ params }: { params: Promise<{ certificateId: string }> }): Promise<Metadata> {
-  const { certificateId } = await params;
-  return {
-    title: `Certificate Preview ${certificateId} — IIUC-ARMS`,
-    description: `Preview the certificate design for ${certificateId}.`,
-  };
-}
-
-export default function CertificatePreviewPage({ params }: { params: Promise<{ certificateId: string }> }) {
-  return <CertificatePreviewView params={params} />;
+export default function ClubCertificatePreviewRedirectPage({ params }: { params: Promise<{ certificateId: string }> }) {
+  // Certificate preview now lives under /certificate/preview. Keep old links working.
+  return params.then(p => { redirect(`/certificate/preview/${p.certificateId}`); });
 }
