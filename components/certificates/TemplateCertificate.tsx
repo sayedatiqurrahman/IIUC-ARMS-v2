@@ -16,10 +16,89 @@ interface Props {
   className?: string;
 }
 
+const exportFontLinks = new Map<string, Promise<void>>();
+
+function waitForStylesheetLink(link: HTMLLinkElement): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (link.sheet) {
+      resolve();
+      return;
+    }
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve();
+    };
+    link.addEventListener('load', finish, { once: true });
+    link.addEventListener('error', finish, { once: true });
+    timer = setTimeout(finish, 6000);
+  });
+}
+
+function ensureParentStylesheetLink(href: string): Promise<void> {
+  if (typeof document === 'undefined' || !href) return Promise.resolve();
+  const cached = exportFontLinks.get(href);
+  if (cached) return cached;
+  const promise = (async () => {
+    let link = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'))
+      .find(el => el.href === href || el.getAttribute('href') === href);
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      link.setAttribute('data-cert-export-font', '1');
+      document.head.appendChild(link);
+    }
+    await waitForStylesheetLink(link);
+  })();
+  exportFontLinks.set(href, promise);
+  return promise;
+}
+
+function syncExportFontFaceRules(sourceDoc: Document) {
+  if (typeof document === 'undefined') return;
+  const rules: string[] = [];
+  for (const sheet of Array.from(sourceDoc.styleSheets || [])) {
+    try {
+      for (const rule of Array.from(sheet.cssRules || [])) {
+        if (rule.type === CSSRule.FONT_FACE_RULE) rules.push(rule.cssText);
+      }
+    } catch {}
+  }
+  let style = document.getElementById('cert-export-font-faces') as HTMLStyleElement | null;
+  if (rules.length === 0) {
+    if (style) style.textContent = '';
+    return;
+  }
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'cert-export-font-faces';
+    document.head.appendChild(style);
+  }
+  style.textContent = rules.join('\n');
+}
+
+async function prepareExportFonts(iframe: HTMLIFrameElement): Promise<Set<string>> {
+  const doc = iframe.contentDocument;
+  if (!doc) return new Set();
+  const links = Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
+  await Promise.all(links.map(waitForStylesheetLink));
+  syncExportFontFaceRules(doc);
+  const hrefs = new Set(links.map(link => link.href).filter(Boolean));
+  await Promise.all(Array.from(hrefs).map(ensureParentStylesheetLink));
+  return hrefs;
+}
+
 async function waitForFrame(iframe: HTMLIFrameElement): Promise<HTMLElement> {
   const doc = iframe.contentDocument;
   const body = doc?.body;
   if (!doc || !body) throw new Error('Certificate frame is not ready');
+
+  const links = Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
+  await Promise.all(links.map(waitForStylesheetLink));
 
   try {
     await (doc as any).fonts?.ready;
@@ -95,6 +174,7 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
     const iframe = iframeRef.current;
     if (!iframe) throw new Error('Certificate frame is not ready');
     const body = await waitForFrame(iframe);
+    const fontHrefs = await prepareExportFonts(iframe);
     const width = Math.max(body.scrollWidth, body.offsetWidth, 1123);
     const height = Math.max(body.scrollHeight, body.offsetHeight, 794);
     const { toPng } = await import('dom-to-image-more');
@@ -104,6 +184,8 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
       width,
       height,
       style: { transform: 'none', margin: '0' },
+      loadExternalStyleSheet: (href: string) => fontHrefs.has(href),
+      ignoreCSSRuleErrors: true,
     });
     return { dataUrl, width, height };
   }
