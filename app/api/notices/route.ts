@@ -1,31 +1,39 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { getUserEmail } from '@/lib/get-user';
 import { config } from '@/lib/config';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { hasPermission } from '@/lib/permissions';
 import { readNoticesIndex, writeNoticesIndex, uploadNoticeAttachment, isNoticeExpired, renameNoticeAttachment, deleteNoticeAttachments, deleteNoticeAttachmentUrl, mainCategoryOf, type Notice, type NoticeCategory, type MainNoticeCategory } from '@/lib/notices';
 
+const GITHUB_API = 'https://api.github.com';
+
 /** Default auto-delete TTL in days (≈6 months). */
 const DEFAULT_NOTICE_TTL_DAYS = 183;
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   let notices = await readNoticesIndex();
   // Lazy self-heal: no cron is required. Whenever a notice route is opened, any
-  // expired notices are deleted from the index (and their attachments) before
-  // the response is returned, so Vercel deployments stay clean without a cron.
+  // expired notices are deleted from the GitHub index (and their attachments)
+  // before the response is returned, so the repo stays clean without a cron.
   const expired = notices.some(n => isNoticeExpired(n));
   if (expired) {
-    try {
-      const { getNoticesToken, removeExpiredNotices } = await import('@/lib/notices');
-      const token = await getNoticesToken();
-      if (token) {
-        await removeExpiredNotices(token, {
-          name: 'IIUC-ARMS Auto Cleanup',
-          email: 'bot@iiuc-arms.eu.cc',
-        });
-      }
-    } catch (err: any) {
-      console.error('[notices] lazy cleanup failed:', err?.message || err);
+    const email = await getUserEmail(req).catch(() => '');
+    const token = await getToken(email || '');
+    if (token) {
+      // Runs after the response is sent (Vercel keeps the function alive), so
+      // the page is fast while expired notices + attachments are still removed
+      // from GitHub on this very visit.
+      after(async () => {
+        try {
+          const { removeExpiredNotices } = await import('@/lib/notices');
+          await removeExpiredNotices(token, {
+            name: 'IIUC-ARMS Auto Cleanup',
+            email: 'bot@iiuc-arms.eu.cc',
+          });
+        } catch (err: any) {
+          console.error('[notices] lazy cleanup failed:', err?.message || err);
+        }
+      });
     }
   }
   // Filter out expired and scheduled (not yet published) notices
@@ -49,9 +57,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
+  // Resolve a token that can actually write to the notices repo before doing
+  // any work, so failures are reported clearly instead of surfacing as a 500.
+  const writeToken = await getToken(email);
+
   try {
     const body = await req.json();
       const { action } = body;
+
+    if (!writeToken) {
+      return NextResponse.json(
+        { error: 'GitHub write token is not configured or has no write access to the notices repo' },
+        { status: 500 },
+      );
+    }
 
     if (action === 'create' || action === 'update') {
       const { notice, scheduledAt, telegramTargets } = body as { notice: Omit<Notice, 'id' | 'publishedAt'> & { id?: string; ttlDays?: number | null }; scheduledAt?: string; telegramTargets?: ('channel' | 'group' | 'personal')[] };
@@ -100,11 +119,11 @@ export async function POST(req: NextRequest) {
         };
         notices.unshift(newNotice);
 
-        await writeNoticesIndex(notices, (await getToken(email))!, `notice: ${isScheduled ? 'schedule' : 'publish'} "${newNotice.title}"`, author);
+        await writeNoticesIndex(notices, writeToken, `notice: ${isScheduled ? 'schedule' : 'publish'} "${newNotice.title}"`, author);
 
         // Rename attachment to canonical name (title + category + date)
         if (newNotice.attachmentUrl) {
-          const renameToken = (await getToken(email))!;
+          const renameToken = writeToken;
           renameNoticeAttachment(newNotice.attachmentUrl, newNotice.title, newNotice.category, newNotice.date, renameToken, author)
             .then(result => {
               if (result) {
@@ -148,16 +167,16 @@ export async function POST(req: NextRequest) {
         expiresAt,
       };
 
-      await writeNoticesIndex(notices, (await getToken(email))!, `notice: update "${notices[idx].title}"`, author);
+      await writeNoticesIndex(notices, writeToken, `notice: update "${notices[idx].title}"`, author);
 
       // Remove the previous attachment file from GitHub when it was replaced
       if (oldAttachmentUrl && notices[idx].attachmentUrl && oldAttachmentUrl !== notices[idx].attachmentUrl) {
-        await deleteNoticeAttachmentUrl(oldAttachmentUrl, (await getToken(email))!, author).catch(() => {});
+        await deleteNoticeAttachmentUrl(oldAttachmentUrl, writeToken, author).catch(() => {});
       }
 
       // Rename attachment to canonical name if it exists and title/category/date changed
       if (notices[idx].attachmentUrl) {
-        const renameToken = (await getToken(email))!;
+        const renameToken = writeToken;
         renameNoticeAttachment(notices[idx].attachmentUrl!, notices[idx].title, notices[idx].category, notices[idx].date, renameToken, author)
           .then(result => {
             if (result) {
@@ -182,25 +201,18 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Notice not found' }, { status: 404 });
       }
       const author = { name: profile?.name || email.split('@')[0], email };
-      const token = await getToken(email);
-      if (!token) {
-        return NextResponse.json(
-          { error: 'GitHub write token is not configured — cannot delete notices' },
-          { status: 500 },
-        );
-      }
 
       // Delete the attachment best-effort so a missing/stale file can never
       // block removing the notice itself from the index.
       try {
-        await deleteNoticeAttachments(target, token, author);
+        await deleteNoticeAttachments(target, writeToken, author);
       } catch (err: any) {
         console.error('[notices] attachment delete failed:', err?.message || err);
       }
 
       // Remove from JSON index
       const filtered = notices.filter(n => n.id !== id);
-      await writeNoticesIndex(filtered, token, `notice: delete "${target.title}"`, author);
+      await writeNoticesIndex(filtered, writeToken, `notice: delete "${target.title}"`, author);
       return NextResponse.json({ success: true, notices: filtered });
     }
 
@@ -210,26 +222,83 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'File required' }, { status: 400 });
       }
       const author = { name: profile?.name || email.split('@')[0], email };
-      const url = await uploadNoticeAttachment(fileBase64, fileName, (await getToken(email))!, author);
+      const url = await uploadNoticeAttachment(fileBase64, fileName, writeToken, author);
       return NextResponse.json({ success: true, url, fileName });
     }
 
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
   } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed' }, { status: 500 });
+    const msg = err?.message || 'Failed';
+    const hint = /blob:|tree:|commit:|refupdate|\b(401|403|404)\b/.test(msg)
+      ? ' — the GitHub token needs Contents: Read & write access to the notices repo and the branch must not be protected.'
+      : '';
+    console.error('[notices] write failed:', msg);
+    return NextResponse.json({ error: `Notice update failed: ${msg}${hint}` }, { status: 500 });
   }
 }
 
+async function tokenCanWrite(token: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${GITHUB_API}/repos/${config.owner}/${config.repo}`, {
+      headers: {
+        Authorization: `token ${token}`,
+        Accept: 'application/vnd.github.v3+json',
+      },
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return !!(data?.permissions?.push || data?.permissions?.admin || data?.permissions?.maintain);
+  } catch {
+    return false;
+  }
+}
+
+// Resolve a token that can actually write to the notices repo. The previous
+// version tried the GitHub App token first and returned it even when the app
+// was installed on a different repo, which made every delete fail with 500.
 async function getToken(email: string): Promise<string> {
-  // Try bot token first, then user token from profile
+  const candidates: string[] = [];
+
+  // 1. The signed-in user's own GitHub token. Profiles store it encrypted.
+  try {
+    const { prisma } = await import('@/lib/prisma');
+    const profile = await prisma.profile.findUnique({
+      where: { userId: email },
+      select: { githubToken: true },
+    });
+    if (profile?.githubToken) {
+      const { decrypt, isEncrypted } = await import('@/lib/crypto');
+      const raw = isEncrypted(profile.githubToken)
+        ? decrypt(profile.githubToken)
+        : profile.githubToken;
+      if (raw) candidates.push(raw);
+    }
+  } catch {}
+
+  // 2. The GitHub access token attached to the current session.
+  try {
+    const { getServerSession } = await import('next-auth');
+    const { authOptions } = await import('@/lib/auth-options');
+    const session = await getServerSession(authOptions);
+    const accessToken = (session as any)?.accessToken;
+    if (accessToken) candidates.push(accessToken);
+  } catch {}
+
+  // 3. A server-side PAT.
+  if (process.env.GITHUB_TOKEN) candidates.push(process.env.GITHUB_TOKEN);
+
+  // 4. The GitHub App installation token.
   try {
     const { getRepoBotToken } = await import('@/lib/github-app');
     const bot = await getRepoBotToken(config.owner, config.repo);
-    if (bot) return bot;
+    if (bot) candidates.push(bot);
   } catch {}
-  const profile = await (await import('@/lib/prisma')).prisma.profile.findUnique({ where: { userId: email } });
-  if (profile?.githubToken) return profile.githubToken;
-  return process.env.GITHUB_TOKEN || '';
+
+  const unique = Array.from(new Set(candidates.filter(Boolean)));
+  for (const token of unique) {
+    if (await tokenCanWrite(token)) return token;
+  }
+  return unique[0] || '';
 }
 
 async function broadcastNotice(notice: Notice, targetTypes?: ('channel' | 'group' | 'personal')[]) {

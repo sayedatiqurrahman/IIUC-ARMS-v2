@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { type Tab } from './types';
-import { type AdminNavGroup } from './nav';
+import { type AdminNavGroup, type AdminNavItem } from './nav';
 
 interface AdminSidebarProps {
   activeTab: Tab;
@@ -21,20 +22,38 @@ export default function AdminSidebar({
 }: AdminSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
 
-  const btn = (tab: Tab, icon: string, color: string, label: string, isCollapsed: boolean) => (
-    <button
-      onClick={() => { setActiveTab(tab); onClose?.(); }}
-      title={isCollapsed ? label : undefined}
-      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[0.8rem] font-medium transition-all cursor-pointer border-none text-left ${
-        activeTab === tab
-          ? 'bg-qsis text-white shadow-lg shadow-qsis/20'
-          : 'text-dark-text2 hover:text-dark-text hover:bg-dark-bg3'
-      }`}
-    >
-      <i className={`fas ${icon} w-5 text-center text-[0.85rem] ${activeTab === tab ? 'text-white' : color}`}></i>
-      {!isCollapsed && <span className="flex-1 truncate">{label}</span>}
-    </button>
-  );
+  const btn = (item: AdminNavItem, isCollapsed: boolean) => {
+    const active = activeTab === item.key;
+    const className = `w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[0.8rem] font-medium transition-all cursor-pointer border-none text-left ${
+      active
+        ? 'bg-qsis text-white shadow-lg shadow-qsis/20'
+        : 'text-dark-text2 hover:text-dark-text hover:bg-dark-bg3'
+    }`;
+    const inner = (
+      <>
+        <i className={`fas ${item.icon} w-5 text-center text-[0.85rem] ${active ? 'text-white' : item.color}`}></i>
+        {!isCollapsed && <span className="flex-1 truncate">{item.label}</span>}
+      </>
+    );
+
+    if (item.href) {
+      return (
+        <Link key={item.key} href={item.href} onClick={onClose} title={isCollapsed ? item.label : undefined} className={className}>
+          {inner}
+        </Link>
+      );
+    }
+    return (
+      <button
+        key={item.key}
+        onClick={() => { setActiveTab(item.key as Tab); onClose?.(); }}
+        title={isCollapsed ? item.label : undefined}
+        className={className}
+      >
+        {inner}
+      </button>
+    );
+  };
 
   const section = (title: string, children: React.ReactNode, isCollapsed: boolean) => (
     <div className="mb-1">
@@ -50,7 +69,7 @@ export default function AdminSidebar({
     <nav className="p-2 max-h-[calc(100vh-180px)] overflow-y-auto scrollbar-thin">
       {groups.map(group => section(
         group.title,
-        group.items.map(item => btn(item.key, item.icon, item.color, item.label, isCollapsed)),
+        group.items.map(item => btn(item, isCollapsed)),
         isCollapsed
       ))}
     </nav>

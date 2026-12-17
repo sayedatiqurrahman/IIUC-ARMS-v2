@@ -387,14 +387,16 @@ async function main() {
     "signatureUrl" TEXT,
     "signatoryName" TEXT NOT NULL DEFAULT 'Sayed Atiqur Rahman',
     "signatoryTitle" TEXT NOT NULL DEFAULT 'Founder',
-    "signatoryDesignation" TEXT NOT NULL DEFAULT 'Programming Light',
-    "organizationLogo" TEXT NOT NULL DEFAULT '/arms-logo-icon.png',
+    "signatoryDesignation" TEXT NOT NULL DEFAULT 'Programming Light · IIUC-ARMS',
+    "organizationLogo" TEXT NOT NULL DEFAULT '/arms-logo.png',
     "updatedBy" TEXT,
     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`, 'ContributorCertificateSettings table');
-  await safeExec(`UPDATE "ContributorCertificateSettings" SET "organizationLogo" = '/arms-logo-icon.png' WHERE "organizationLogo" = '/pl-logo.png'`, 'ContributorCertificateSettings organizationLogo update');
-  await safeExec(`UPDATE "ContributorCertificateSettings" SET "signatoryDesignation" = 'Programming Light' WHERE "signatoryDesignation" IS NULL OR "signatoryDesignation" = 'IIUC-ARMS'`, 'ContributorCertificateSettings signatoryDesignation update');
-  await safeExec(`UPDATE "ContributorCertificate" SET "signatories" = REPLACE("signatories", 'IIUC-ARMS', 'Programming Light') WHERE "signatories" IS NOT NULL AND "signatories" LIKE '%IIUC-ARMS%'`, 'ContributorCertificate signatories update');
+  await safeExec(`UPDATE "ContributorCertificateSettings" SET "organizationLogo" = '/arms-logo.png' WHERE "organizationLogo" IS NULL OR "organizationLogo" = '' OR "organizationLogo" IN ('/pl-logo.png', '/arms-logo-icon.png')`, 'ContributorCertificateSettings organizationLogo update');
+  await safeExec(`UPDATE "ContributorCertificate" SET "organizationLogo" = '/arms-logo.png' WHERE "organizationLogo" IS NULL OR "organizationLogo" = '' OR "organizationLogo" IN ('/pl-logo.png', '/arms-logo-icon.png')`, 'ContributorCertificate organizationLogo update');
+  await safeExec(`UPDATE "ContributorCertificateSettings" SET "signatoryDesignation" = 'Programming Light · IIUC-ARMS' WHERE "signatoryDesignation" IS NULL OR "signatoryDesignation" IN ('', 'IIUC-ARMS', 'Programming Light')`, 'ContributorCertificateSettings signatoryDesignation update');
+  await safeExec(`UPDATE "ContributorCertificate" SET "signatories" = REPLACE("signatories", '"designation":"Programming Light"', '"designation":"Programming Light · IIUC-ARMS"') WHERE "signatories" LIKE '%"designation":"Programming Light"%'`, 'ContributorCertificate signatories designation update');
+  await safeExec(`UPDATE "ContributorCertificate" SET "signatories" = REPLACE("signatories", '"designation":"IIUC-ARMS"', '"designation":"Programming Light · IIUC-ARMS"') WHERE "signatories" LIKE '%"designation":"IIUC-ARMS"%'`, 'ContributorCertificate signatories issuer update');
   await safeExec(`CREATE INDEX IF NOT EXISTS "ContributorCertificateSettings_templateId_idx" ON "ContributorCertificateSettings"("templateId")`, 'ContributorCertificateSettings.templateId idx');
 
   // ── CertificateTemplate table (uploadable HTML/CSS designs) ──

@@ -1,5 +1,3 @@
-import { type Tab } from './types';
-
 /**
  * Single source of truth for admin panel navigation.
  * Used by the standalone admin page sidebar (components/admin/AdminSidebar)
@@ -20,10 +18,13 @@ export interface AdminNavContext {
 }
 
 export interface AdminNavItem {
-  key: Tab;
+  key: string;
   label: string;
   icon: string;
   color: string;
+  // Optional standalone route. When set, the item navigates to this page
+  // instead of switching an in-panel tab.
+  href?: string;
   show: (ctx: AdminNavContext) => boolean;
 }
 
@@ -70,6 +71,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { key: 'roles', label: 'Roles', icon: 'fa-user-tag', color: 'text-blue-400', show: ctx => ctx.isAdmin },
       { key: 'email', label: 'Email', icon: 'fa-envelope', color: 'text-rose-400', show: ctx => ctx.isAdmin },
       { key: 'contributors', label: 'Contributors', icon: 'fa-users', color: 'text-teal-400', show: ctx => ctx.isAdmin },
+      { key: 'contributorCertificates', label: 'Contributor Certificates', icon: 'fa-certificate', color: 'text-amber-400', href: '/admin/contributor-certificate', show: ctx => ctx.isAdmin || ctx.isOwner },
       { key: 'cronJobs', label: 'Cron Jobs', icon: 'fa-clock', color: 'text-orange-400', show: ctx => ctx.isAdmin || ctx.has('manageCronJobs') },
     ],
   },

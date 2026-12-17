@@ -8,6 +8,7 @@ import { noticeAttachmentUrl } from '@/lib/notice-proxy';
 import type { Notice, NoticeCategory, MainNoticeCategory } from '@/lib/notices';
 import { CATEGORY_META, MAIN_CATEGORY_META, SUBCATEGORIES_FOR_MAIN, mainCategoryOf } from '@/lib/notices';
 import NoticePublishModal, { type NoticePublishOptions } from './NoticePublishModal';
+import { useConfirm } from '@/components/ConfirmModal';
 import { showToast } from '@/lib/utils';
 
 const MAIN_CATEGORIES: { key: MainNoticeCategory; label: string; icon: string }[] = [
@@ -15,8 +16,18 @@ const MAIN_CATEGORIES: { key: MainNoticeCategory; label: string; icon: string }[
   { key: 'non-academic', label: 'Non-Academic', icon: 'fas fa-bullhorn' },
 ];
 
+function linkLabel(url: string): string {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./i, '');
+    return host || 'Open link';
+  } catch {
+    return 'Open link';
+  }
+}
+
 export default function NoticeBoardView() {
   const { data: session } = useSession();
+  const { confirm, confirmDialog } = useConfirm();
   const email = session?.user?.email || '';
   const userRole = email ? config.detectRole(email) : null;
   const isPrivileged = userRole === 'admin' || userRole === 'teacher' || userRole === 'manager';
@@ -245,7 +256,14 @@ export default function NoticeBoardView() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this notice?')) return;
+    const target = notices.find(n => n.id === id);
+    const ok = await confirm({
+      title: 'Delete notice',
+      message: `Delete “${target?.title || 'this notice'}”? This cannot be undone.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       const res = await fetch('/api/notices', {
         method: 'POST',
@@ -368,7 +386,7 @@ export default function NoticeBoardView() {
           {filtered.map(n => {
             const meta = CATEGORY_META[n.category];
             return (
-              <div key={n.id} className={`rounded-2xl border bg-dark-bg2 p-5 transition-all hover:border-qsis/30 ${n.pinned ? 'border-qsis/40 ring-1 ring-qsis/10' : 'border-dark-border'}`}>
+              <div key={n.id} className={`min-w-0 rounded-2xl border bg-dark-bg2 p-5 transition-all hover:border-qsis/30 ${n.pinned ? 'border-qsis/40 ring-1 ring-qsis/10' : 'border-dark-border'}`}>
                 <div className="flex items-start justify-between gap-2 mb-3">
                   <div className="flex items-center gap-2">
                     <span className={`px-2 py-0.5 rounded-md text-[0.65rem] font-medium ${meta.bg} ${meta.color}`}>
@@ -384,11 +402,13 @@ export default function NoticeBoardView() {
                   )}
                 </div>
                 <Link href={`/notices/${n.id}`} className="block">
-                  <h3 className="text-[0.9rem] font-bold text-dark-text mb-1.5 leading-snug hover:text-qsis transition">{n.title}</h3>
+                  <h3 className="text-[0.9rem] font-bold text-dark-text mb-1.5 leading-snug hover:text-qsis transition break-words">{n.title}</h3>
                 </Link>
                 {n.link && (
-                  <a href={n.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[0.75rem] text-qsis hover:underline mb-3">
-                    <i className="fas fa-link"></i>{n.link}
+                  <a href={n.link} target="_blank" rel="noopener noreferrer" title={n.link}
+                    className="flex max-w-full min-w-0 items-center gap-1.5 text-[0.75rem] text-qsis hover:underline mb-3">
+                    <i className="fas fa-external-link-alt shrink-0"></i>
+                    <span className="truncate">{linkLabel(n.link)}</span>
                   </a>
                 )}
                 {n.attachmentUrl && (() => {
@@ -614,7 +634,8 @@ export default function NoticeBoardView() {
                 {saving && pendingAttachmentRef.current && <p className="text-[0.72rem] text-dark-text3 mt-1"><i className="fas fa-spinner fa-spin mr-1"></i>Uploading attachment...</p>}
                 {(attachmentPreview || (form as any).attachmentUrl) && (() => {
                   const name = (form as any).attachmentName || '';
-                  const src = attachmentPreview || (form as any).attachmentUrl || '';
+                  const rawAttachment = (form as any).attachmentUrl || '';
+                  const src = attachmentPreview || (rawAttachment ? noticeAttachmentUrl(rawAttachment) : '');
                   const ext = name.split('.').pop()?.toLowerCase() || src.split('.').pop()?.toLowerCase() || '';
                   const isImage = ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext);
                   const isLocal = !!pendingAttachmentRef.current;
@@ -663,6 +684,8 @@ export default function NoticeBoardView() {
           onClose={() => { setShowPublishModal(false); setPendingNotice(null); }}
         />
       )}
+
+      {confirmDialog}
     </div>
   );
 }

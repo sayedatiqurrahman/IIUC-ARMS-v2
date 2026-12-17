@@ -395,7 +395,7 @@ export default function DashboardView() {
     finally { setTotpMethodsLoading(false); }
   };
 
-  const adminMenuItems: { id: string; label: string; icon: string; color?: string }[] = filterAdminNav({
+  const adminMenuItems: { id: string; label: string; icon: string; color?: string; href?: string }[] = filterAdminNav({
     isAdmin,
     isManager,
     isOwner,
@@ -405,7 +405,7 @@ export default function DashboardView() {
     isTeacherUser,
     hasCoursePerms,
     has,
-  }).flatMap(group => group.items).map(item => ({ id: item.key, label: item.label, icon: item.icon, color: item.color }));
+  }).flatMap(group => group.items).map(item => ({ id: item.key, label: item.label, icon: item.icon, color: item.color, href: item.href }));
 
   const handleAdminNavigate = (tab: string) => {
     setSectionWithUrl('admin-panel');

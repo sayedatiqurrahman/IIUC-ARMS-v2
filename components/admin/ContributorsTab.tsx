@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import type { ContributorItem, ContributorSettings } from './types';
 import { DEFAULT_SETTINGS } from './constants';
 import SystemRoleBadge from '@/components/contributors/SystemRoleBadge';
@@ -68,9 +69,18 @@ export default function ContributorsTab() {
 
   return (
     <div>
-      <h3 className="text-sm font-semibold text-dark-text mb-3">
-        <i className="fas fa-users text-teal-400 mr-2"></i>Contributors Management
-      </h3>
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h3 className="text-sm font-semibold text-dark-text">
+          <i className="fas fa-users text-teal-400 mr-2"></i>Contributors Management
+        </h3>
+        <Link
+          href="/admin/contributor-certificate"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-qsis/40 text-qsis hover:bg-qsis/10 text-[0.72rem] font-medium transition-colors"
+        >
+          <i className="fas fa-certificate"></i>
+          Certificate Settings &amp; Signature
+        </Link>
+      </div>
 
       {/* Stats Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">

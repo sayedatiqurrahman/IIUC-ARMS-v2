@@ -78,7 +78,7 @@ export default function CertificatePreviewView({ params, certificateId }: { para
     const rawSignatories = Array.isArray(c.signatories) && c.signatories.length > 0
       ? c.signatories
       : isContributor
-        ? [{ name: 'Sayed Atiqur Rahman', title: 'Founder', designation: 'Programming Light' }]
+        ? [{ name: 'Sayed Atiqur Rahman', title: 'Founder', designation: 'Programming Light · IIUC-ARMS' }]
         : [];
     // Contributor certificates never fall back to the canned auto-signature;
     // only the admin-uploaded signature image is shown.
@@ -87,9 +87,8 @@ export default function CertificatePreviewView({ params, certificateId }: { para
       : rawSignatories;
 
     const baseTheme: any = viewTheme || DEFAULT_THEME;
-    // Contributor certificates use the Programming Light presenter logo (left
-    // seal) plus the IIUC university seal (right), and the Dynalight calligraphy
-    // name font.
+    // Contributor certificates use the IIUC-ARMS logo (left seal) plus the IIUC
+    // university seal (right), and the Dynalight calligraphy name font.
     const theme = isContributor
       ? {
           ...baseTheme,
@@ -111,7 +110,9 @@ export default function CertificatePreviewView({ params, certificateId }: { para
       eventName: c.eventName || '',
       servicePeriod: c.servicePeriod || '',
       clubName: c.organization || 'Organization',
-      clubLogoUrl: isContributor ? (c.organizationLogo || '/arms-logo-icon.png') : (c.organizationLogo || undefined),
+      clubLogoUrl: isContributor
+        ? (c.organizationLogo && c.organizationLogo !== '/pl-logo.png' ? c.organizationLogo : '/arms-logo.png')
+        : (c.organizationLogo || undefined),
       iiucLogoUrl: '/iiuc-logo.png',
       issuedBy: c.issuedBy || c.organization || '',
       issuedAt: c.issuedAt || new Date().toISOString(),
@@ -219,7 +220,7 @@ export default function CertificatePreviewView({ params, certificateId }: { para
                   <IssuerBadge
                     issuer={
                       cert.source === 'contributor'
-                        ? { ...(cert.issuer || {}), name: 'Programming Light', title: null, designation: null, department: null, clubMemberships: [] }
+                        ? { ...(cert.issuer || {}), name: 'IIUC-ARMS', title: 'Presented by Programming Light', designation: null, department: null, clubMemberships: [] }
                         : cert.issuer
                     }
                     fallback={cert.issuedBy || cert.organization}

@@ -26,6 +26,15 @@ function isDocx(name: string) {
   return getFileExt(name) === 'docx';
 }
 
+function linkLabel(url: string): string {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./i, '');
+    return host || 'Open link';
+  } catch {
+    return 'Open link';
+  }
+}
+
 function buildViewerItem(url: string, name: string): ViewerItem {
   return {
     path: `notices/attachments/${name}`,
@@ -132,7 +141,7 @@ export default function NoticeDetail({ params }: { params: Promise<{ id: string 
         {/* Content */}
         <div className="p-5 sm:p-6">
           {/* Title */}
-          <h1 className="text-xl sm:text-2xl font-bold text-dark-text leading-snug mb-4">{notice.title}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-dark-text leading-snug mb-4 break-words">{notice.title}</h1>
 
           {/* Metadata */}
           <div className="flex flex-wrap items-center gap-4 text-[0.75rem] text-dark-text3 mb-5 pb-5 border-b border-dark-border">
@@ -152,17 +161,17 @@ export default function NoticeDetail({ params }: { params: Promise<{ id: string 
 
           {/* Description */}
           {notice.description && (
-            <div className="text-[0.88rem] text-dark-text leading-relaxed whitespace-pre-line mb-5">
+            <div className="text-[0.88rem] text-dark-text leading-relaxed whitespace-pre-line mb-5 break-words [overflow-wrap:anywhere]">
               {notice.description}
             </div>
           )}
 
           {/* External Link */}
           {notice.link && (
-            <a href={notice.link} target="_blank" rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-qsis/10 border border-qsis/20 text-qsis text-[0.82rem] font-medium hover:bg-qsis/15 transition mb-5">
-              <i className="fas fa-external-link-alt"></i>
-              <span className="truncate max-w-xs">{notice.link}</span>
+            <a href={notice.link} target="_blank" rel="noopener noreferrer" title={notice.link}
+              className="flex max-w-full min-w-0 items-center gap-2 px-4 py-2.5 rounded-xl bg-qsis/10 border border-qsis/20 text-qsis text-[0.82rem] font-medium hover:bg-qsis/15 transition mb-5">
+              <i className="fas fa-external-link-alt shrink-0"></i>
+              <span className="truncate">{linkLabel(notice.link)}</span>
             </a>
           )}
 
@@ -186,7 +195,7 @@ export default function NoticeDetail({ params }: { params: Promise<{ id: string 
                         className="px-2.5 py-1 rounded-lg bg-qsis/15 text-qsis text-[0.7rem] font-semibold hover:bg-qsis/25 transition cursor-pointer border-none">
                         <i className="fas fa-expand mr-1"></i>Open Viewer
                       </button>
-                      <a href={notice.attachmentUrl} download={attName}
+                      <a href={noticeAttachmentUrl(notice.attachmentUrl!)} download={attName}
                         className="px-2.5 py-1 rounded-lg bg-dark-bg2 border border-dark-border text-dark-text2 text-[0.7rem] font-semibold hover:text-dark-text transition">
                         <i className="fas fa-download mr-1"></i>Download
                       </a>
@@ -212,7 +221,7 @@ export default function NoticeDetail({ params }: { params: Promise<{ id: string 
                         className="px-2.5 py-1 rounded-lg bg-qsis/15 text-qsis text-[0.7rem] font-semibold hover:bg-qsis/25 transition cursor-pointer border-none">
                         <i className="fas fa-expand mr-1"></i>Full Screen
                       </button>
-                      <a href={notice.attachmentUrl} download={attName}
+                      <a href={noticeAttachmentUrl(notice.attachmentUrl!)} download={attName}
                         className="px-2.5 py-1 rounded-lg bg-dark-bg2 border border-dark-border text-dark-text2 text-[0.7rem] font-semibold hover:text-dark-text transition">
                         <i className="fas fa-download mr-1"></i>Download
                       </a>
@@ -226,7 +235,7 @@ export default function NoticeDetail({ params }: { params: Promise<{ id: string 
 
               {/* Fallback download for other types */}
               {!canPreviewWithDocViewer && !canPreviewImage && (
-                <a href={notice.attachmentUrl} download={attName}
+                <a href={noticeAttachmentUrl(notice.attachmentUrl!)} download={attName}
                   className="flex items-center gap-3 px-4 py-3 rounded-xl bg-dark-bg3 border border-dark-border hover:border-qsis/40 transition">
                   <i className="fas fa-file text-dark-text3 text-xl"></i>
                   <div className="min-w-0">

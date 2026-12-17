@@ -177,6 +177,39 @@ async function getNoticesToken(): Promise<string | null> {
 // Alias exported so cron jobs can reuse the same token resolution.
 export { getNoticesToken };
 
+async function tokenCanWriteRepo(token: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${GITHUB_API}/repos/${config.owner}/${config.repo}`, {
+      headers: ghHeaders(token),
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return !!(data?.permissions?.push || data?.permissions?.admin || data?.permissions?.maintain);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolve a token that can write to the notices repo. Prefers the caller's
+ * token when supplied, then a server PAT, then the GitHub App token.
+ */
+export async function getNoticesWriteToken(preferred?: string[]): Promise<string | null> {
+  const candidates: string[] = [];
+  for (const t of preferred || []) if (t) candidates.push(t);
+  if (process.env.GITHUB_TOKEN) candidates.push(process.env.GITHUB_TOKEN);
+  try {
+    const { getRepoBotToken } = await import('./github-app');
+    const bot = await getRepoBotToken(config.owner, config.repo);
+    if (bot) candidates.push(bot);
+  } catch {}
+  const unique = Array.from(new Set(candidates.filter(Boolean)));
+  for (const token of unique) {
+    if (await tokenCanWriteRepo(token)) return token;
+  }
+  return unique[0] || null;
+}
+
 /** Check if a notice has expired based on its expiresAt field. */
 export function isNoticeExpired(notice: Notice): boolean {
   if (!notice.expiresAt) return false;

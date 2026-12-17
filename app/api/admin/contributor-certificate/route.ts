@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getUserEmail } from '@/lib/get-user';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { config } from '@/lib/config';
+import { normalizeContributorLogo, withContributorIssuer } from '@/lib/cert-template';
 
 const SETTINGS_ID = 'default';
 
@@ -10,8 +11,8 @@ const DEFAULTS = {
   signatureUrl: null as string | null,
   signatoryName: config.founderName,
   signatoryTitle: 'Founder',
-  signatoryDesignation: 'Programming Light',
-  organizationLogo: '/arms-logo-icon.png',
+  signatoryDesignation: 'Programming Light · IIUC-ARMS',
+  organizationLogo: '/arms-logo.png',
 };
 
 async function canManage(email: string | null): Promise<boolean> {
@@ -63,9 +64,11 @@ export async function GET(req: NextRequest) {
     } catch {
       // Table not migrated yet — still return editable defaults.
     }
-    if (!settings.signatoryDesignation) {
-      settings = { ...settings, signatoryDesignation: DEFAULTS.signatoryDesignation };
-    }
+    settings = {
+      ...settings,
+      signatoryDesignation: withContributorIssuer(settings.signatoryDesignation),
+      organizationLogo: normalizeContributorLogo(settings.organizationLogo),
+    };
     try {
       templates = await prisma.certificateTemplate.findMany({
         where: { scope: { in: ['contributor', 'global'] } },
@@ -92,9 +95,13 @@ export async function PUT(req: NextRequest) {
 
     const signatoryName = String(body?.signatoryName ?? '').trim() || DEFAULTS.signatoryName;
     const signatoryTitle = String(body?.signatoryTitle ?? '').trim() || DEFAULTS.signatoryTitle;
-    const signatoryDesignation = String(body?.signatoryDesignation ?? '').trim() || DEFAULTS.signatoryDesignation;
+    const signatoryDesignation = withContributorIssuer(
+      String(body?.signatoryDesignation ?? '').trim() || DEFAULTS.signatoryDesignation,
+    );
     const signatureUrl = body?.signatureUrl ? String(body.signatureUrl).trim() : null;
-    const organizationLogo = body?.organizationLogo ? String(body.organizationLogo).trim() : DEFAULTS.organizationLogo;
+    const organizationLogo = normalizeContributorLogo(
+      body?.organizationLogo ? String(body.organizationLogo).trim() : DEFAULTS.organizationLogo,
+    );
     const templateId = body?.templateId ? String(body.templateId).trim() : null;
 
     if (signatoryName.length > 120 || signatoryTitle.length > 80 || signatoryDesignation.length > 120) {

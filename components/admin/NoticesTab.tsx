@@ -4,11 +4,13 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type { Notice, NoticeCategory, MainNoticeCategory } from '@/lib/notices';
 import { CATEGORY_META, MAIN_CATEGORY_META, SUBCATEGORIES_FOR_MAIN, mainCategoryOf } from '@/lib/notices';
 import NoticePublishModal, { type NoticePublishOptions } from '@/components/notices/NoticePublishModal';
+import { useConfirm } from '@/components/ConfirmModal';
 import { showToast } from '@/lib/utils';
 
 const MAIN_CATEGORIES = Object.keys(MAIN_CATEGORY_META) as MainNoticeCategory[];
 
 export default function NoticesTab() {
+  const { confirm, confirmDialog } = useConfirm();
   const [notices, setNotices] = useState<Notice[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -148,7 +150,14 @@ export default function NoticesTab() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this notice?')) return;
+    const target = notices.find(n => n.id === id);
+    const ok = await confirm({
+      title: 'Delete notice',
+      message: `Delete “${target?.title || 'this notice'}”? This cannot be undone.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       const res = await fetch('/api/notices', {
         method: 'POST',
@@ -358,6 +367,8 @@ export default function NoticesTab() {
           onClose={() => { setShowPublishModal(false); setPendingNotice(null); }}
         />
       )}
+
+      {confirmDialog}
     </div>
   );
 }

@@ -20,7 +20,7 @@ interface DashboardSidebarProps {
   unreadCount?: number;
   mobileOpen?: boolean;
   onClose?: () => void;
-  adminItems?: { id: string; label: string; icon: string; color?: string }[];
+  adminItems?: { id: string; label: string; icon: string; color?: string; href?: string }[];
   activeAdminTab?: string;
   onAdminNavigate?: (tab: string) => void;
 }
@@ -89,16 +89,26 @@ export default function DashboardSidebar({
         </p>
       </div>
       <nav className="space-y-0.5">
-        {adminItems.map(item => (
-          <button
-            key={item.id}
-            onClick={() => { onAdminNavigate?.(item.id); onClose?.(); }}
-            className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[0.8rem] font-medium transition-all text-left ${itemClass(activeAdminTab === item.id && activeSection === 'admin-panel')}`}
-          >
-            <i className={`fas ${item.icon} ${item.color || ''} w-4 text-center`}></i>
-            <span className="flex-1">{item.label}</span>
-          </button>
-        ))}
+        {adminItems.map(item => {
+          const cls = `w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[0.8rem] font-medium transition-all text-left ${itemClass(activeAdminTab === item.id && activeSection === 'admin-panel')}`;
+          const inner = (
+            <>
+              <i className={`fas ${item.icon} ${item.color || ''} w-4 text-center`}></i>
+              <span className="flex-1">{item.label}</span>
+            </>
+          );
+          return item.href ? (
+            <a key={item.id} href={item.href} onClick={onClose} className={cls}>{inner}</a>
+          ) : (
+            <button
+              key={item.id}
+              onClick={() => { onAdminNavigate?.(item.id); onClose?.(); }}
+              className={cls}
+            >
+              {inner}
+            </button>
+          );
+        })}
       </nav>
     </div>
   ) : null;

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
-import { CONTRIBUTOR_TEMPLATE_CSS, CONTRIBUTOR_TEMPLATE_HTML } from '@/lib/cert-template';
+import { CONTRIBUTOR_TEMPLATE_CSS, CONTRIBUTOR_TEMPLATE_HTML, normalizeContributorLogo, withContributorIssuer } from '@/lib/cert-template';
 import type { PrismaClient } from '@prisma/client';
 
 const BUILTIN_CONTRIBUTOR_TEMPLATE = {
@@ -175,24 +175,56 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
       let signatories: any[] = [];
       try { snapshot = JSON.parse(contributorCert.contributionData || 'null'); } catch {}
       try { signatories = JSON.parse(contributorCert.signatories || '[]'); } catch {}
+      // One global admin customization applies to every contributor
+      // certificate. Read the shared settings row so a saved signature/logo/
+      // design is reflected for all contributors immediately, even before an
+      // individual row is regenerated.
+      let settings: any = null;
+      try {
+        settings = await prisma.contributorCertificateSettings.findUnique({ where: { id: 'default' } });
+      } catch {}
+
       // Contributor certificates are recognition from IIUC-ARMS as a whole; they
       // are never a club or department certificate and never use a canned
-      // signature. The signatory keeps the founder name with the Programming
-      // Light issuer brand, falling back to the default signatory.
-      signatories = signatories.map((s: any) => ({
-        ...s,
-        title: s?.title || 'Founder',
-        designation: s?.designation || 'Programming Light',
-        autoSignature: false,
-      }));
-      if (signatories.length === 0) {
-        signatories = [{ name: 'Sayed Atiqur Rahman', title: 'Founder', designation: 'Programming Light', autoSignature: false }];
+      // signature. The signatory keeps the founder name with both the
+      // Programming Light and IIUC-ARMS issuer brands.
+      if (settings) {
+        const sig: any = {
+          name: settings.signatoryName || 'Sayed Atiqur Rahman',
+          title: settings.signatoryTitle || 'Founder',
+          designation: withContributorIssuer(settings.signatoryDesignation || 'Programming Light'),
+          autoSignature: false,
+        };
+        if (settings.signatureUrl) sig.signatureUrl = settings.signatureUrl;
+        signatories = [sig];
+      } else {
+        signatories = signatories.map((s: any) => ({
+          ...s,
+          title: s?.title || 'Founder',
+          designation: withContributorIssuer(s?.designation),
+          autoSignature: false,
+        }));
+        if (signatories.length === 0) {
+          signatories = [{
+            name: 'Sayed Atiqur Rahman',
+            title: 'Founder',
+            designation: withContributorIssuer('Programming Light'),
+            autoSignature: false,
+          }];
+        }
       }
+
+      const effectiveTemplateId = settings ? (settings.templateId || null) : contributorCert.templateId;
+      const leadSignatory = signatories.find((s: any) => s?.name);
+      const effectiveLogo = normalizeContributorLogo(
+        settings?.organizationLogo || contributorCert.organizationLogo,
+      );
+
       return NextResponse.json({
         valid: true,
         source: 'contributor',
         theme: null,
-        template: (await getTemplate(prisma, contributorCert.templateId)) || BUILTIN_CONTRIBUTOR_TEMPLATE,
+        template: (await getTemplate(prisma, effectiveTemplateId)) || BUILTIN_CONTRIBUTOR_TEMPLATE,
         certificate: {
           certificateId: contributorCert.certificateId,
           memberName: contributorCert.memberName,
@@ -205,18 +237,18 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
           signatories,
           issuedAt: contributorCert.issuedAt,
           issuedBy: contributorCert.issuedBy,
-          issuer: signatories.find((s: any) => s?.name)
+          issuer: leadSignatory
               ? {
                   userId: '',
-                  name: signatories.find((s: any) => s?.name).name,
-                  title: signatories.find((s: any) => s?.name).title || signatories.find((s: any) => s?.name).designation || null,
-                  designation: signatories.find((s: any) => s?.name).designation || null,
+                  name: leadSignatory.name,
+                  title: leadSignatory.title || leadSignatory.designation || null,
+                  designation: leadSignatory.designation || null,
                   department: null,
                   clubMemberships: [],
                 }
               : null,
           organization: 'IIUC-ARMS',
-          organizationLogo: contributorCert.organizationLogo || '/arms-logo-icon.png',
+          organizationLogo: effectiveLogo,
           organizationSlug: 'iiuc-arms',
           githubLogin: contributorCert.githubLogin,
           githubUrl: contributorCert.githubUrl,

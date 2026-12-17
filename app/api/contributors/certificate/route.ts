@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { buildContributionSnapshot } from '@/lib/contributor-data';
 import { config } from '@/lib/config';
+import { normalizeContributorLogo, withContributorIssuer } from '@/lib/cert-template';
 
 export const maxDuration = 60;
 
@@ -40,22 +41,16 @@ export async function POST(req: NextRequest) {
       settings = await prisma.contributorCertificateSettings.findUnique({ where: { id: 'default' } });
     } catch {}
 
-    let templateId: string | null = settings?.templateId || null;
-    if (!templateId) {
-      try {
-        const tpl = await prisma.certificateTemplate.findFirst({
-          where: { scope: 'contributor', isDefault: true },
-          orderBy: { updatedAt: 'desc' },
-          select: { id: true },
-        });
-        templateId = tpl?.id || null;
-      } catch {}
-    }
+    // One global customization drives every contributor certificate. When the
+    // admin has not picked a custom design, leave templateId empty so the
+    // built-in IIUC-ARMS contributor design is always used (never a stale
+    // default template from the template studio).
+    const templateId: string | null = settings?.templateId || null;
 
     const signatory: any = {
       name: settings?.signatoryName || config.founderName,
       title: settings?.signatoryTitle || 'Founder',
-      designation: settings?.signatoryDesignation || config.founderAgency,
+      designation: withContributorIssuer(settings?.signatoryDesignation || config.founderAgency),
       autoSignature: false,
     };
     if (settings?.signatureUrl) signatory.signatureUrl = settings.signatureUrl;
@@ -72,7 +67,7 @@ export async function POST(req: NextRequest) {
       universityId: snapshot.universityId || null,
       contributionData: JSON.stringify(snapshot),
       signatories: JSON.stringify([signatory]),
-      organizationLogo: settings?.organizationLogo || '/arms-logo-icon.png',
+      organizationLogo: normalizeContributorLogo(settings?.organizationLogo),
       templateId,
     };
 

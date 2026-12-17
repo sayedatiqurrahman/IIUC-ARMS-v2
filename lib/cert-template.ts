@@ -19,7 +19,7 @@ export const CERT_TEMPLATE_ATTRIBUTES: CertTemplateAttribute[] = [
   { key: 'eventName', label: 'Event name', group: 'certificate', sample: 'Annual Programming Contest', description: 'Event/program name (empty for contributor certificates).' },
   { key: 'servicePeriod', label: 'Service period', group: 'certificate', sample: 'Jan 2025 – Dec 2025', description: 'Period of service or contribution.' },
   { key: 'organization', label: 'Organization / club', group: 'organization', sample: 'IIUC Computer Club', description: 'Issuing organization/club name. Contributor certificates use "IIUC-ARMS".' },
-  { key: 'organizationLogo', label: 'Organization logo URL', group: 'organization', sample: '/arms-logo-icon.png', description: 'Logo URL of the issuing organization. Contributor certificates default to /arms-logo-icon.png (the IIUC-ARMS app logo); university seals use /iiuc-logo.png.' },
+  { key: 'organizationLogo', label: 'Organization logo URL', group: 'organization', sample: '/arms-logo.png', description: 'Logo URL of the issuing organization. Contributor certificates default to /arms-logo.png (the IIUC-ARMS application logo); university seals use /iiuc-logo.png.' },
   { key: 'issuedBy', label: 'Issued by', group: 'organization', sample: 'IIUC-ARMS', description: 'Name/email of the issuer.' },
   { key: 'issuedAt', label: 'Issue date', group: 'certificate', sample: '2026-11-08', description: 'Issue date in YYYY-MM-DD format.' },
   { key: 'issuedAtLong', label: 'Issue date (long)', group: 'certificate', sample: 'November 8, 2026', description: 'Issue date in long human-readable format.' },
@@ -194,7 +194,7 @@ export function renderTemplateDocument(html: string, css: string, values: Record
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Dynalight&family=Great+Vibes&family=Allura&family=Cinzel:wght@500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Dancing+Script:wght@600;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Dynalight&family=Fleur+De+Leah&family=Great+Vibes&family=Allura&family=Cinzel:wght@500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Dancing+Script:wght@600;700&display=swap" rel="stylesheet" />
 <style>${sanitizeTemplateCss(css || '')}</style>
 </head>
 <body>
@@ -274,26 +274,19 @@ body { font-family: 'Segoe UI', Arial, sans-serif; color: #1a1a2e; }
 
 export const CONTRIBUTOR_TEMPLATE_HTML = `<div class="cc-cert">
   <div class="cc-frame">
+    <img class="cc-watermark" src="/pl-logo.png" alt="" />
     <header class="cc-head">
       <div class="cc-brand">
-        <img class="cc-logo" src="{{organizationLogo}}" alt="" />
+        <img class="cc-logo" src="{{organizationLogo}}" alt="IIUC-ARMS" />
         <div>
           <div class="cc-brand-name">IIUC-ARMS</div>
           <div class="cc-brand-sub">Open Source Community</div>
         </div>
       </div>
-      <div class="cc-presenter">
-        <img class="cc-pl-logo" src="/pl-logo.png" alt="Programming Light" />
-        <div class="cc-presenter-text">
-          <span>Presented by</span>
-          <strong>Programming Light</strong>
-        </div>
-      </div>
     </header>
 
     <main class="cc-main">
-      <div class="cc-kicker">Certificate of Recognition</div>
-      <h1 class="cc-title">CONTRIBUTOR CERTIFICATE</h1>
+      <h1 class="cc-title">CERTIFICATE OF RECOGNITION</h1>
       <p class="cc-intro">This certificate is proudly presented to</p>
       <div class="cc-name">{{memberName}}</div>
       <div class="cc-rule"></div>
@@ -309,9 +302,15 @@ export const CONTRIBUTOR_TEMPLATE_HTML = `<div class="cc-cert">
 
     <footer class="cc-foot">
       <div class="cc-signature">{{signatoriesHtml}}</div>
-      <div class="cc-qr-box">
-        {{qrCode}}
-        <span>Scan to verify</span>
+      <div class="cc-foot-right">
+        <div class="cc-presented">
+          <img src="/pl-logo.png" alt="Programming Light" />
+          <span>Presented by <strong>Programming Light</strong></span>
+        </div>
+        <div class="cc-qr-box">
+          {{qrCode}}
+          <span>Scan to verify</span>
+        </div>
       </div>
     </footer>
 
@@ -323,50 +322,71 @@ export const CONTRIBUTOR_TEMPLATE_HTML = `<div class="cc-cert">
   </div>
 </div>`;
 
+// The contributor certificate is an IIUC-ARMS recognition, so its main logo is
+// always the IIUC-ARMS mark. Older certificates stored the Programming Light
+// logo here — normalize those (and empty values) to the IIUC-ARMS logo.
+export const CONTRIBUTOR_MAIN_LOGO = '/arms-logo.png';
+export function normalizeContributorLogo(value?: string | null): string {
+  const v = (value || '').trim();
+  if (!v || v === '/pl-logo.png' || v === '/arms-logo-icon.png') return CONTRIBUTOR_MAIN_LOGO;
+  return v;
+}
+
+// Contributor certificates are issued by IIUC-ARMS as a whole, with
+// Programming Light as the parent/presenting organization. Keep both names on
+// the founder's signature block so the issuer is never ambiguous.
+export function withContributorIssuer(designation?: string | null): string {
+  const base = (designation || '').trim();
+  if (!base) return 'Programming Light · IIUC-ARMS';
+  if (/iiuc[\s-]*arms/i.test(base)) return base;
+  return `${base} · IIUC-ARMS`;
+}
+
 export const CONTRIBUTOR_TEMPLATE_CSS = `* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: #eef4f1; }
-body { font-family: 'Segoe UI', Arial, sans-serif; color: #17252b; }
-.cc-cert { width: 1123px; height: 794px; padding: 22px; background: #eef4f1; }
-.cc-frame { position: relative; width: 100%; height: 100%; padding: 34px 52px 22px; background: #fffdf8; border: 2px solid #0f766e; border-radius: 6px; display: flex; flex-direction: column; overflow: hidden; }
-.cc-frame::before { content: ''; position: absolute; inset: 9px; border: 1px solid #c9a227; pointer-events: none; }
-.cc-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+html, body { margin: 0; padding: 0; background: #eef5ee; }
+body { font-family: 'Segoe UI', Arial, sans-serif; color: #14261a; }
+.cc-cert { width: 1123px; height: 794px; padding: 22px; background: linear-gradient(145deg, #e8f3e8 0%, #f2f8ee 100%); }
+.cc-frame { position: relative; width: 100%; height: 100%; padding: 34px 52px 22px; background: linear-gradient(160deg, #ffffff 0%, #f7fbf4 100%); border: 2px solid #14532d; border-radius: 6px; display: flex; flex-direction: column; overflow: hidden; }
+.cc-frame::before { content: ''; position: absolute; inset: 9px; border: 1px solid #65a30d; pointer-events: none; z-index: 0; }
+.cc-watermark { position: absolute; right: -70px; bottom: -55px; width: 400px; height: 400px; object-fit: contain; opacity: 0.07; pointer-events: none; z-index: 0; }
+.cc-head { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .cc-brand { display: flex; align-items: center; gap: 14px; }
-.cc-logo { width: 54px; height: 54px; object-fit: contain; }
-.cc-brand-name { font-size: 22px; font-weight: 800; letter-spacing: 3.5px; color: #0f766e; line-height: 1.1; }
-.cc-brand-sub { margin-top: 3px; font-size: 9.5px; letter-spacing: 2.2px; text-transform: uppercase; color: #8a7a3f; }
-.cc-presenter { display: flex; align-items: center; gap: 10px; }
-.cc-pl-logo { width: 36px; height: 36px; object-fit: contain; border-radius: 7px; background: #ffffff; border: 1px solid #0f766e26; padding: 2px; }
-.cc-presenter-text { display: flex; flex-direction: column; line-height: 1.2; text-align: left; }
-.cc-presenter-text span { font-size: 8.5px; letter-spacing: 1.6px; text-transform: uppercase; color: #819196; }
-.cc-presenter-text strong { font-size: 11px; color: #0f766e; letter-spacing: 0.4px; }
-.cc-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 6px 54px 0; }
-.cc-kicker { font-family: Georgia, 'Times New Roman', serif; font-size: 12.5px; letter-spacing: 5px; text-transform: uppercase; color: #8a7a3f; }
-.cc-title { margin: 7px 0 0; font-family: Georgia, 'Times New Roman', serif; font-size: 33px; font-weight: 700; letter-spacing: 3.6px; color: #12343b; }
-.cc-intro { margin: 15px 0 0; font-size: 13.5px; letter-spacing: 1.2px; color: #5e7177; }
-.cc-name { margin-top: 2px; font-family: 'Dynalight', cursive; font-size: 66px; font-weight: 400; line-height: 1.05; color: #102a30; word-break: break-word; }
-.cc-rule { width: 310px; height: 2px; margin: 8px auto 12px; background: linear-gradient(90deg, transparent, #c9a227, transparent); }
-.cc-text { max-width: 730px; margin: 0; font-size: 14px; line-height: 1.65; color: #44565c; }
-.cc-text strong { color: #0f766e; }
-.cc-role { margin: 11px 0 0; font-size: 10.5px; font-weight: 700; letter-spacing: 1.7px; text-transform: uppercase; color: #0f766e; }
-.cc-dot { margin: 0 7px; color: #c9a227; }
+.cc-logo { width: 58px; height: 58px; object-fit: contain; }
+.cc-brand-name { font-size: 22px; font-weight: 800; letter-spacing: 3.5px; color: #14532d; line-height: 1.1; }
+.cc-brand-sub { margin-top: 3px; font-size: 9.5px; letter-spacing: 2.2px; text-transform: uppercase; color: #4d7c0f; }
+.cc-main { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 6px 54px 0; }
+.cc-kicker { font-family: Georgia, 'Times New Roman', serif; font-size: 12.5px; letter-spacing: 5px; text-transform: uppercase; color: #4d7c0f; }
+.cc-title { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 33px; font-weight: 700; letter-spacing: 3.6px; color: #14532d; }
+.cc-intro { margin: 15px 0 0; font-size: 13.5px; letter-spacing: 1.2px; color: #56705d; }
+.cc-name { margin-top: 2px; padding: 0 14px; font-family: 'Dynalight', 'Fleur De Leah', cursive; font-size: 64px; font-weight: 400; line-height: 1.2; color: #0f3d21; word-break: break-word; }
+.cc-rule { width: 310px; height: 2px; margin: 8px auto 12px; background: linear-gradient(90deg, transparent, #65a30d, transparent); }
+.cc-text { max-width: 730px; margin: 0; font-size: 14px; line-height: 1.65; color: #40594a; }
+.cc-text strong { color: #166534; }
+.cc-role { margin: 11px 0 0; font-size: 10.5px; font-weight: 700; letter-spacing: 1.7px; text-transform: uppercase; color: #166534; }
+.cc-dot { margin: 0 7px; color: #65a30d; }
 .cc-highlights { margin-top: 14px; }
 .contrib-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; max-width: 850px; }
-.contrib-list li { padding: 5px 11px; border: 1px solid #0f766e26; border-radius: 999px; background: #0f766e0a; color: #3c5057; font-size: 10.8px; }
-.contrib-list li strong { color: #0f766e; font-size: 12px; }
-.cc-note { margin: 9px 0 0; font-size: 10.5px; letter-spacing: 0.3px; color: #819196; }
-.cc-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-top: 12px; }
+.contrib-list li { padding: 5px 11px; border: 1px solid #16653426; border-radius: 999px; background: #1665340a; color: #40594a; font-size: 10.8px; }
+.contrib-list li strong { color: #166534; font-size: 12px; }
+.cc-note { margin: 9px 0 0; font-size: 10.5px; letter-spacing: 0.3px; color: #7b9482; }
+.cc-foot { position: relative; z-index: 1; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-top: 12px; }
 .cc-signature { min-width: 300px; text-align: center; }
 .cc-signature .sig { text-align: center; }
 .sig-image { display: block; height: 42px; max-width: 200px; object-fit: contain; margin: 0 auto 1px; }
-.sig-line { width: 210px; height: 1px; background: #1a2a2a; margin: 0 auto 7px; }
-.sig-name { font-size: 13px; font-weight: 700; color: #102a30; }
-.sig-title { margin-top: 2px; font-size: 10.5px; color: #53666c; }
-.sig-designation { margin-top: 1px; font-size: 9.5px; letter-spacing: 0.8px; color: #8a7a3f; }
+.sig-line { width: 210px; height: 1px; background: #1a2a1a; margin: 0 auto 7px; }
+.sig-name { font-size: 13px; font-weight: 700; color: #14532d; }
+.sig-title { margin-top: 2px; font-size: 10.5px; color: #526a58; }
+.sig-designation { margin-top: 1px; font-size: 9.5px; letter-spacing: 0.8px; color: #4d7c0f; }
+.cc-foot-right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.cc-presented { display: flex; align-items: center; gap: 7px; }
+.cc-presented img { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; }
+.cc-presented span { font-size: 8.5px; letter-spacing: 0.4px; color: #7b9482; }
+.cc-presented strong { color: #166534; }
 .cc-qr-box { text-align: center; }
 .cc-qr-box .cert-qr { width: 78px; height: 78px; display: block; margin: 0 auto; }
-.cc-qr-box span { display: block; margin-top: 4px; font-size: 8.5px; letter-spacing: 1.2px; text-transform: uppercase; color: #819196; }
-.cc-meta { display: flex; justify-content: space-between; gap: 18px; margin-top: 10px; padding-top: 7px; border-top: 1px solid #0f766e22; font-size: 9px; letter-spacing: 0.4px; color: #819196; }
-.cc-meta strong { color: #44565c; }
+.cc-qr-box span { display: block; margin-top: 4px; font-size: 8.5px; letter-spacing: 1.2px; text-transform: uppercase; color: #7b9482; }
+.cc-meta { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 18px; margin-top: 10px; padding-top: 7px; border-top: 1px solid #16653422; font-size: 9px; letter-spacing: 0.4px; color: #7b9482; }
+.cc-meta strong { color: #40594a; }
 @media print { .cc-cert { width: 100%; height: 100vh; } }`;
 
 // ---------------------------------------------------------------------------

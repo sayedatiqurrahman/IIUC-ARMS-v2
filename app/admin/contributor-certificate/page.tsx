@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import PageLoader from '@/components/PageLoader';
 import TemplateCertificate from '@/components/certificates/TemplateCertificate';
-import { CONTRIBUTOR_TEMPLATE_CSS, CONTRIBUTOR_TEMPLATE_HTML } from '@/lib/cert-template';
+import { CONTRIBUTOR_TEMPLATE_CSS, CONTRIBUTOR_TEMPLATE_HTML, normalizeContributorLogo } from '@/lib/cert-template';
 import { downscaleImage } from '@/lib/image-upload';
 import { config } from '@/lib/config';
 import { useAppStore } from '@/lib/store';
@@ -58,8 +58,8 @@ export default function AdminContributorCertificatePage() {
     signatureUrl: '',
     signatoryName: config.founderName,
     signatoryTitle: 'Founder',
-    signatoryDesignation: 'Programming Light',
-    organizationLogo: '/arms-logo-icon.png',
+    signatoryDesignation: 'Programming Light · IIUC-ARMS',
+    organizationLogo: '/arms-logo.png',
   });
   const [templates, setTemplates] = useState<TemplateMeta[]>([]);
   const [fullTemplates, setFullTemplates] = useState<FullTemplate[]>([]);
@@ -97,8 +97,8 @@ export default function AdminContributorCertificatePage() {
             signatureUrl: sData.settings.signatureUrl || '',
             signatoryName: sData.settings.signatoryName || config.founderName,
             signatoryTitle: sData.settings.signatoryTitle || 'Founder',
-            signatoryDesignation: sData.settings.signatoryDesignation || 'Programming Light',
-            organizationLogo: sData.settings.organizationLogo || '/arms-logo-icon.png',
+            signatoryDesignation: sData.settings.signatoryDesignation || 'Programming Light · IIUC-ARMS',
+            organizationLogo: normalizeContributorLogo(sData.settings.organizationLogo),
           });
           setTemplates(Array.isArray(sData.templates) ? sData.templates : []);
         }
@@ -119,7 +119,7 @@ export default function AdminContributorCertificatePage() {
   const previewTemplate = useMemo(() => {
     const chosen = form.templateId
       ? fullTemplates.find(t => t.id === form.templateId)
-      : fullTemplates.find(t => t.scope === 'contributor' && t.isDefault);
+      : null;
     if (chosen) return { html: chosen.html, css: chosen.css, name: chosen.name };
     return { html: CONTRIBUTOR_TEMPLATE_HTML, css: CONTRIBUTOR_TEMPLATE_CSS, name: 'IIUC-ARMS Contributor' };
   }, [form.templateId, fullTemplates]);
@@ -134,7 +134,7 @@ export default function AdminContributorCertificatePage() {
     eventName: 'Open Source Contribution',
     servicePeriod: 'Jan 2024 – Nov 2026',
     organization: 'IIUC-ARMS',
-    organizationLogo: form.organizationLogo || '/arms-logo-icon.png',
+    organizationLogo: normalizeContributorLogo(form.organizationLogo),
     issuedBy: 'IIUC-ARMS',
     issuedAt: new Date().toISOString(),
     githubLogin: 'rakibulhasan',
@@ -147,7 +147,7 @@ export default function AdminContributorCertificatePage() {
     signatories: [{
       name: form.signatoryName || config.founderName,
       title: form.signatoryTitle,
-      designation: form.signatoryDesignation || 'Programming Light',
+      designation: form.signatoryDesignation || 'Programming Light · IIUC-ARMS',
       signatureUrl: form.signatureUrl || undefined,
       autoSignature: false,
     }],
@@ -347,7 +347,7 @@ export default function AdminContributorCertificatePage() {
                       Upload logo
                     </button>
                     <button
-                      onClick={() => setForm(f => ({ ...f, organizationLogo: '/arms-logo-icon.png' }))}
+                      onClick={() => setForm(f => ({ ...f, organizationLogo: '/arms-logo.png' }))}
                       className="px-3 py-2 rounded-lg border border-dark-border text-dark-text2 text-[0.72rem] font-semibold hover:text-qsis transition cursor-pointer"
                     >
                       Reset to IIUC-ARMS
@@ -362,8 +362,8 @@ export default function AdminContributorCertificatePage() {
                   />
                 </div>
                 <p className="text-[0.62rem] text-dark-text3 mt-2">
-                  This is the main IIUC-ARMS logo. The built-in design also shows the Programming Light
-                  presenter logo.
+                  This is the main IIUC-ARMS application logo. The built-in design also shows the
+                  Programming Light parent-company logo and watermark.
                 </p>
               </div>
 
@@ -404,7 +404,7 @@ export default function AdminContributorCertificatePage() {
                     onChange={e => setApplyExisting(e.target.checked)}
                     className="accent-qsis mt-0.5"
                   />
-                  Apply these settings to all existing contributor certificates
+                  Apply these settings to all existing contributor certificates (one design for every contributor)
                 </label>
                 <button
                   onClick={save}

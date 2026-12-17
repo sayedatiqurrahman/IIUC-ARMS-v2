@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { FACULTIES } from '@/lib/departments';
+import { config } from '@/lib/config';
 import CustomSelect from '@/components/CustomSelect';
 
 interface Club {
@@ -141,7 +142,7 @@ export default function ClubsTab({ email, effectiveRole, profile, customPermissi
           <p className="text-sm text-gray-400">Manage all clubs in the system</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {effectiveRole === 'admin' && (
+          {config.isAdminOrAbove(email, effectiveRole) && (
             <button
               onClick={() => router.push('/admin/contributor-certificate')}
               className="border border-qsis/40 text-qsis hover:bg-qsis/10 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
