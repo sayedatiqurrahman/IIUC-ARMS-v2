@@ -406,7 +406,8 @@ export async function loadContributors(): Promise<{ contributors: Contributor[];
     getGithubToken(),
     loadAllCommits(),
   ]);
-  const commitCounts = countCommitsByLogin(commits);
+  const codeCommitCounts = countCommitsByLogin(commits.filter((c) => c.repo === 'code'));
+  const dataCommitCounts = countCommitsByLogin(commits.filter((c) => c.repo === 'data'));
 
   const [v2Contributors, dataContributors, v2Issues, designAuthors] = await Promise.all([
     fetchAllPages(`${GITHUB_API}/repos/${config.owner}/${config.sourceRepo}/contributors`, token),
@@ -440,13 +441,14 @@ export async function loadContributors(): Promise<{ contributors: Contributor[];
     return c;
   };
 
-  const commitCountFor = (login: string) => commitCounts.get(login.toLowerCase()) || 0;
+  const codeCommitCountFor = (login: string) => codeCommitCounts.get(login.toLowerCase()) || 0;
+  const dataCommitCountFor = (login: string) => dataCommitCounts.get(login.toLowerCase()) || 0;
 
   // Process contributors from v2 (code) repo
   for (const gh of v2Contributors) {
     if (isBot(gh.login, gh.type)) continue;
     const c = ensure(gh.login, gh.avatar_url, gh.html_url, String(gh.id));
-    c.v2Contributions = commitCountFor(gh.login);
+    c.v2Contributions = codeCommitCountFor(gh.login);
     c.contributions += c.v2Contributions;
     c.role = gh.login.toLowerCase() === config.owner.toLowerCase() ? 'Founder & Lead' : 'Developer';
     c.roleType = 'developer';
@@ -456,7 +458,7 @@ export async function loadContributors(): Promise<{ contributors: Contributor[];
   for (const gh of dataContributors) {
     if (isBot(gh.login, gh.type)) continue;
     const c = ensure(gh.login, gh.avatar_url, gh.html_url, String(gh.id));
-    c.dataContributions = commitCountFor(gh.login);
+    c.dataContributions = dataCommitCountFor(gh.login);
     c.contributions += c.dataContributions;
     if (c.role !== 'Founder & Lead') {
       if (c.v2Contributions > 0) {
@@ -472,12 +474,13 @@ export async function loadContributors(): Promise<{ contributors: Contributor[];
   // Include contributors that only appear in the resolved commit list (e.g. a
   // commit authored with an email linked to a profile that GitHub's contributors
   // endpoint does not list separately).
-  for (const login of Array.from(commitCounts.keys())) {
+  const commitLogins = Array.from(new Set(Array.from(codeCommitCounts.keys()).concat(Array.from(dataCommitCounts.keys()))));
+  for (const login of commitLogins) {
     if (map.has(login) || isBot(login)) continue;
     const commit = commits.find((c) => c.login === login);
     const c = ensure(commit?.displayLogin || login, '', '', `commit-${login}`);
-    c.v2Contributions = commits.filter((x) => x.login === login && x.repo === 'code').length;
-    c.dataContributions = commits.filter((x) => x.login === login && x.repo === 'data').length;
+    c.v2Contributions = codeCommitCountFor(login);
+    c.dataContributions = dataCommitCountFor(login);
     c.contributions += c.v2Contributions + c.dataContributions;
     c.role = c.v2Contributions > 0 ? 'Developer' : 'Resource Provider';
     c.roleType = c.v2Contributions > 0 ? 'developer' : 'resource_provider';
