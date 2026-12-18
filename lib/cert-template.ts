@@ -300,9 +300,9 @@ body { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; color: #1a1a2e; }
 .cert-top { display: flex; align-items: center; gap: 14px; }
 .cert-logo { width: 54px; height: 54px; object-fit: contain; }
 .cert-org { font-size: 20px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #0f766e; }
-.cert-title { margin-top: 22px; font-family: Georgia, 'Times New Roman', serif; font-size: 58px; letter-spacing: 10px; font-weight: 700; color: #0f766e; }
-.cert-subtitle { font-size: 16px; letter-spacing: 8px; color: #c9a227; font-weight: 700; }
-.cert-intro { margin-top: 26px; font-size: 17px; letter-spacing: 2px; color: #555; }
+.cert-title { margin-top: 22px; font-family: Georgia, 'Times New Roman', serif; font-size: 58px; letter-spacing: 10px; font-weight: 700; color: #0f766e; white-space: nowrap; }
+.cert-subtitle { font-size: 16px; letter-spacing: 8px; color: #c9a227; font-weight: 700; white-space: nowrap; }
+.cert-intro { margin-top: 26px; font-size: 17px; letter-spacing: 2px; color: #555; white-space: nowrap; }
 .cert-name { margin-top: 8px; font-family: 'Dynalight', 'Great Vibes', cursive; font-size: 62px; font-weight: 400; line-height: 1.05; color: #1a1a2e; text-align: center; word-break: break-word; }
 .cert-org-inline { color: #555; font-size: 14px; white-space: nowrap; }
 .cert-rule { width: 62%; height: 2px; background: linear-gradient(90deg, transparent, #c9a227, transparent); margin: 10px 0 18px; }
@@ -414,15 +414,15 @@ body { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; color: #14261a; }
 .cc-head { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .cc-brand { display: flex; align-items: center; gap: 14px; }
 .cc-logo { width: 58px; height: 58px; object-fit: contain; }
-.cc-brand-name { font-size: 22px; font-weight: 800; letter-spacing: 3.5px; color: #14532d; line-height: 1.1; }
-.cc-brand-sub { margin-top: 3px; font-size: 9.5px; letter-spacing: 2.2px; text-transform: uppercase; color: #4d7c0f; }
+.cc-brand-name { font-size: 22px; font-weight: 800; letter-spacing: 3.5px; color: #14532d; line-height: 1.1; white-space: nowrap; }
+.cc-brand-sub { margin-top: 3px; font-size: 9.5px; letter-spacing: 2.2px; text-transform: uppercase; color: #4d7c0f; white-space: nowrap; }
 .cc-main { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 6px 54px 0; }
 .cc-kicker { font-family: Georgia, 'Times New Roman', serif; font-size: 12.5px; letter-spacing: 5px; text-transform: uppercase; color: #4d7c0f; }
-.cc-title { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 33px; font-weight: 700; letter-spacing: 3.6px; color: #14532d; }
-.cc-intro { margin: 15px 0 0; font-size: 13.5px; letter-spacing: 1.2px; color: #56705d; }
+.cc-title { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 33px; font-weight: 700; letter-spacing: 3.6px; color: #14532d; white-space: nowrap; }
+.cc-intro { margin: 15px 0 0; font-size: 13.5px; letter-spacing: 1.2px; color: #56705d; white-space: nowrap; }
 .cc-name { margin-top: 2px; padding: 0 14px; font-family: '{{nameFont}}', 'Dynalight', 'Fleur De Leah', cursive; font-size: 64px; font-weight: 400; line-height: 1.2; color: #0f3d21; word-break: break-word; }
 .cc-rule { width: 310px; height: 2px; margin: 8px auto 12px; background: linear-gradient(90deg, transparent, #65a30d, transparent); }
-.cc-text { max-width: 730px; margin: 0; font-size: 14px; line-height: 1.65; color: #40594a; }
+.cc-text { max-width: 730px; margin: 0; font-size: 14px; line-height: 1.65; color: #40594a; white-space: nowrap; }
 .cc-text strong { color: #166534; }
 .cc-role { margin: 11px 0 0; font-size: 10.5px; font-weight: 700; letter-spacing: 1.7px; text-transform: uppercase; color: #166534; white-space: nowrap; }
 .cc-dot { margin: 0 8px; color: #65a30d; }
@@ -440,14 +440,15 @@ body { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; color: #14261a; }
 .sig-title { margin-top: 2px; font-size: 10.5px; color: #526a58; }
 .sig-designation { margin-top: 1px; font-size: 9.5px; letter-spacing: 0.8px; color: #4d7c0f; }
 .cc-foot-right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.cc-presented { display: flex; align-items: center; gap: 7px; }
-.cc-presented img { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; }
-.cc-presented span { font-size: 8.5px; letter-spacing: 0.4px; color: #7b9482; }
+.cc-presented { display: flex; align-items: center; gap: 7px; white-space: nowrap; flex-shrink: 0; }
+.cc-presented img { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; flex-shrink: 0; }
+.cc-presented span { font-size: 8.5px; letter-spacing: 0.4px; color: #7b9482; white-space: nowrap; }
 .cc-presented strong { color: #166534; }
 .cc-qr-box { text-align: center; }
 .cc-qr-box .cert-qr { width: 78px; height: 78px; display: block; margin: 0 auto; }
 .cc-qr-box span { display: block; margin-top: 4px; font-size: 8.5px; letter-spacing: 1.2px; text-transform: uppercase; color: #7b9482; }
-.cc-meta { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 18px; margin-top: 10px; padding-top: 7px; border-top: 1px solid #16653422; font-size: 9px; letter-spacing: 0.4px; color: #7b9482; }
+.cc-meta { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 18px; margin-top: 10px; padding-top: 7px; border-top: 1px solid #16653422; font-size: 9px; letter-spacing: 0.4px; color: #7b9482; white-space: nowrap; }
+.cc-meta span { white-space: nowrap; flex-shrink: 0; }
 .cc-meta strong { color: #40594a; }
 @media print { .cc-cert { width: 100%; height: 100vh; } }`;
 
@@ -549,9 +550,9 @@ body { font-family: 'Segoe UI', Arial, sans-serif; color: #1a1a2e; }
 .cert-org { font-size: 20px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #0f766e; }
 
 /* Title block */
-.cert-title { margin-top: 22px; font-family: Georgia, 'Times New Roman', serif; font-size: 58px; letter-spacing: 10px; font-weight: 700; color: #0f766e; }
-.cert-subtitle { font-size: 16px; letter-spacing: 8px; color: #c9a227; font-weight: 700; }
-.cert-intro { margin-top: 26px; font-size: 17px; letter-spacing: 2px; color: #555; }
+.cert-title { margin-top: 22px; font-family: Georgia, 'Times New Roman', serif; font-size: 58px; letter-spacing: 10px; font-weight: 700; color: #0f766e; white-space: nowrap; }
+.cert-subtitle { font-size: 16px; letter-spacing: 8px; color: #c9a227; font-weight: 700; white-space: nowrap; }
+.cert-intro { margin-top: 26px; font-size: 17px; letter-spacing: 2px; color: #555; white-space: nowrap; }
 .cert-name { margin-top: 8px; font-family: 'Dynalight', 'Great Vibes', cursive; font-size: 62px; font-weight: 400; line-height: 1.05; color: #1a1a2e; text-align: center; word-break: break-word; }
 .cert-org-inline { color: #555; font-size: 14px; }
 .cert-rule { width: 62%; height: 2px; background: linear-gradient(90deg, transparent, #c9a227, transparent); margin: 10px 0 18px; }

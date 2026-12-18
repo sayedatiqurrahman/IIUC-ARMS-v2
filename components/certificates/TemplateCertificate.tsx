@@ -257,7 +257,10 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
       styleTag.id = exportStylesId;
       document.head.appendChild(styleTag);
     }
-    styleTag.textContent = prefixedCss + '\n#cert-export-container{line-height:normal}';
+    styleTag.textContent = prefixedCss +
+      '\n#cert-export-container{line-height:normal}' +
+      '\n#cert-export-container .cc-title,#cert-export-container .cc-intro,#cert-export-container .cc-text,#cert-export-container .cc-role,#cert-export-container .cc-note,#cert-export-container .cc-meta,#cert-export-container .cc-meta span,#cert-export-container .cc-presented,#cert-export-container .cc-presented span,#cert-export-container .cc-brand-name,#cert-export-container .cc-brand-sub,#cert-export-container .sig-name,#cert-export-container .sig-title,#cert-export-container .sig-designation,#cert-export-container .contrib-list li,#cert-export-container .cert-title,#cert-export-container .cert-subtitle,#cert-export-container .cert-intro,#cert-export-container .cert-meta{white-space:nowrap}' +
+      '\n#cert-export-container .cc-meta span,#cert-export-container .cc-presented{flex-shrink:0}';
 
     try {
       // 3. Wait for fonts/images in the parent copy to be fully ready before capture
