@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useAppStore } from '@/lib/store';
 import { config } from '@/lib/config';
-import { resolveDepartment, getDepartmentDisplayName } from '@/lib/departments';
+import { resolveDepartment, getDepartmentDisplayName, FACULTIES } from '@/lib/departments';
 import { showToast } from '@/lib/utils';
 import { useConfirm } from '@/components/ConfirmModal';
 import type { RoutineItem, ViewMode, AllSemesterDraft } from '@/components/routine/types';
@@ -30,7 +30,7 @@ import type { RoutineImportData } from '@/lib/routine-import';
 import PageLoader from '@/components/PageLoader';
 import SchedulePublishModal from '@/components/SchedulePublishModal';
 
-export default function RoutineView({ dept }: { dept: string }) {
+export default function RoutineView({ dept, deptMode = 'specific' }: { dept: string; deptMode?: 'specific' | 'all' }) {
   const router = useRouter();
   const { data: session } = useSession();
   const { confirm, confirmDialog } = useConfirm();
@@ -52,6 +52,7 @@ export default function RoutineView({ dept }: { dept: string }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [importPayload, setImportPayload] = useState<RoutineImportData | null>(null);
   const [exportMode, setExportMode] = useState<'themed' | 'plain'>('themed');
+  const [includeCourseInfo, setIncludeCourseInfo] = useState(true);
   const [scheduleTarget, setScheduleTarget] = useState<RoutineItem | null>(null);
 
   const email = session?.user?.email || profile.email || '';
@@ -92,8 +93,28 @@ export default function RoutineView({ dept }: { dept: string }) {
     return r.gender === userGender;
   };
 
+  const semesterKey = (s?: string | null): string => {
+    if (!s) return '';
+    const found = config.semesters.find(x => x.id === s || x.label === s);
+    if (found) return found.id;
+    const num = String(s).toLowerCase().match(/(\d+)/)?.[1];
+    return num ? `sem-${num}` : String(s).toLowerCase().trim();
+  };
+  const userSemKey = semesterKey(userSemesterLabel);
+
+  const prioritizeSemester = (list: RoutineItem[]): RoutineItem[] => {
+    if (!userSemKey) return list;
+    return [
+      ...list.filter(r => semesterKey(r.semester) === userSemKey),
+      ...list.filter(r => semesterKey(r.semester) !== userSemKey),
+    ];
+  };
+
   const allVisibleRoutines = (() => {
     let all = [...publishedRoutines, ...sharedRoutines].filter(filterByGender);
+    if (deptMode === 'all') {
+      return prioritizeSemester(all);
+    }
     // Strict department isolation: when a department is known, only routines of
     // that department are ever shown. When the department is unknown (not
     // signed in / not personalised), a non-teacher user must never fall back to
@@ -103,17 +124,50 @@ export default function RoutineView({ dept }: { dept: string }) {
     } else if (!isTeacherPlus) {
       all = all.filter(r => !resolveDepartment(r.department));
     }
-    // Teachers, managers, and admins see ALL semesters (role-based control)
-    if (isTeacherPlus) return all;
-    if (!userSemesterLabel) return all;
-    if (isMySemesterOnly) {
-      return all.filter(r => r.semester === userSemesterLabel);
+    if (!userSemKey) return all;
+    if (isMySemesterOnly && !isTeacherPlus) {
+      return all.filter(r => semesterKey(r.semester) === userSemKey);
     }
-    // all-prioritized: user's semester routines first
-    const userRoutines = all.filter(r => r.semester === userSemesterLabel);
-    const otherRoutines = all.filter(r => r.semester !== userSemesterLabel);
-    return [...userRoutines, ...otherRoutines];
+    return prioritizeSemester(all);
   })();
+
+  const groupedPublished = deptMode === 'all' ? (() => {
+    const byDeptId = new Map<string, RoutineItem[]>();
+    for (const r of allVisibleRoutines) {
+      const id = resolveDepartment(r.department) || '';
+      const arr = byDeptId.get(id) || [];
+      arr.push(r);
+      byDeptId.set(id, arr);
+    }
+    const groups: { facultyName: string; facultyShort: string; departments: { deptId: string; deptName: string; items: RoutineItem[] }[] }[] = [];
+    const used = new Set<string>();
+    for (const faculty of FACULTIES) {
+      const departments: { deptId: string; deptName: string; items: RoutineItem[] }[] = [];
+      for (const d of faculty.departments) {
+        const items = byDeptId.get(d.id);
+        if (items && items.length > 0) {
+          used.add(d.id);
+          departments.push({ deptId: d.id, deptName: `${d.shortName} — ${d.name}`, items: prioritizeSemester(items) });
+        }
+      }
+      if (departments.length > 0) {
+        groups.push({ facultyName: faculty.name, facultyShort: faculty.shortName, departments });
+      }
+    }
+    const leftovers = Array.from(byDeptId.entries()).filter(([id]) => !used.has(id));
+    if (leftovers.length > 0) {
+      groups.push({
+        facultyName: 'Other Departments',
+        facultyShort: 'Other',
+        departments: leftovers.map(([id, items]) => ({
+          deptId: id,
+          deptName: id ? getDepartmentDisplayName(id) : 'No Department',
+          items: prioritizeSemester(items),
+        })),
+      });
+    }
+    return groups;
+  })() : null;
 
   const currentPreview = myRoutines.find(r => r.id === selectedId) || allVisibleRoutines.find(r => r.id === selectedId) || null;
 
@@ -499,11 +553,35 @@ export default function RoutineView({ dept }: { dept: string }) {
               {allVisibleRoutines.length > 0 && (
                 <div className="routine-manager-section">
                   <h4 className="routine-manager-section-title"><i className="fas fa-globe"></i> Published Routines</h4>
-                  <div className="routine-manager-grid">
-                    {allVisibleRoutines.map(r => (
-                      <RoutineCard key={r.id} routine={r} isPublished onView={handleView} onEdit={canEditPublished(r) ? handleEditPublished : undefined} onUnpublish={canPublish ? handleUnpublish : undefined} onDelete={canPublish ? handleUnpublish : undefined} currentUserEmail={email} isAdmin={isOwner} />
-                    ))}
-                  </div>
+                  {groupedPublished ? (
+                    groupedPublished.map(group => (
+                      <div key={group.facultyName} className="mb-6">
+                        <h5 className="text-[0.95rem] font-bold text-dark-text mb-1 flex items-center gap-2">
+                          <i className="fas fa-graduation-cap text-qsis"></i> {group.facultyName}
+                          <span className="text-[0.65rem] px-2 py-0.5 rounded-full bg-qsis/15 text-qsis font-semibold">{group.facultyShort}</span>
+                        </h5>
+                        {group.departments.map(deptGroup => (
+                          <div key={deptGroup.deptId} className="mb-4">
+                            <h6 className="text-[0.82rem] font-semibold text-dark-text2 mb-2 flex items-center gap-2">
+                              <i className="fas fa-building text-[0.7rem]"></i> {deptGroup.deptName}
+                              <span className="text-[0.65rem] text-dark-text3 font-normal">({deptGroup.items.length})</span>
+                            </h6>
+                            <div className="routine-manager-grid">
+                              {deptGroup.items.map(r => (
+                                <RoutineCard key={r.id} routine={r} isPublished onView={handleView} onEdit={canEditPublished(r) ? handleEditPublished : undefined} onUnpublish={canPublish ? handleUnpublish : undefined} onDelete={canPublish ? handleUnpublish : undefined} currentUserEmail={email} isAdmin={isOwner} />
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ))
+                  ) : (
+                    <div className="routine-manager-grid">
+                      {allVisibleRoutines.map(r => (
+                        <RoutineCard key={r.id} routine={r} isPublished onView={handleView} onEdit={canEditPublished(r) ? handleEditPublished : undefined} onUnpublish={canPublish ? handleUnpublish : undefined} onDelete={canPublish ? handleUnpublish : undefined} currentUserEmail={email} isAdmin={isOwner} />
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </>
@@ -542,14 +620,15 @@ export default function RoutineView({ dept }: { dept: string }) {
               <button disabled={exporting} className="routine-btn routine-btn-outline" onClick={() => handleExport('pdf')}><i className="fas fa-file-pdf"></i> PDF</button>
               <button disabled={exporting} className="routine-btn routine-btn-outline" onClick={() => handleExport('png')}><i className="fas fa-image"></i> PNG</button>
               <button onClick={() => setExportMode(exportMode === 'themed' ? 'plain' : 'themed')} className="routine-btn routine-btn-outline"><i className="fas fa-file-alt"></i> {exportMode === 'themed' ? 'Plain Table' : 'Themed View'}</button>
+              <button onClick={() => setIncludeCourseInfo(v => !v)} className="routine-btn routine-btn-outline" title={includeCourseInfo ? 'Download routine only (hide Course Information)' : 'Include Course Information in download'}><i className={`fas ${includeCourseInfo ? 'fa-eye-slash' : 'fa-eye'}`}></i> Course Info: {includeCourseInfo ? 'On' : 'Off'}</button>
               <button className="routine-btn routine-btn-ghost" onClick={() => setViewMode('manager')}><i className="fas fa-arrow-left"></i> Back</button>
             </div>
           </div>
           <div className="routine-preview-scroll">
             {exportMode === 'themed' ? (
-              <RoutinePrintView ref={printRef} routine={currentPreview} />
+              <RoutinePrintView ref={printRef} routine={currentPreview} includeCourseInfo={includeCourseInfo} />
             ) : (
-              <RoutinePlainTable routine={currentPreview} />
+              <RoutinePlainTable routine={currentPreview} includeCourseInfo={includeCourseInfo} />
             )}
           </div>
 

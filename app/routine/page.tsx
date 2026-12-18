@@ -1,7 +1,9 @@
 "use client";
-import { resolveDepartment } from '@/lib/departments';
+import { resolveDepartment, getDepartmentDisplayName, FACULTIES } from '@/lib/departments';
 import { getOnboardingData } from '@/lib/onboarding-storage';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { config } from '@/lib/config';
+import CustomSelect from '@/components/CustomSelect';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useSession } from 'next-auth/react';
 import dynamic from 'next/dynamic';
 // Each routine tab loads only when opened (class / exam / seat plan / teacher).
@@ -25,20 +27,41 @@ export default function RoutinePage() {
   const [tab, setTab] = useState<RoutineTab>('class');
   const [teacherName, setTeacherName] = useState('');
   const appliedRef = useRef(false);
-  const [dept, setDept] = useState<string>('');
+  const [personalDept, setPersonalDept] = useState<string>('');
+  const [deptChoice, setDeptChoice] = useState<string>('__mine');
 
   // Auto-sync the department from the user's personalization (profile, then
   // onboarding), so routing follows their department by default.
   useEffect(() => {
-    if (dept) return;
+    if (personalDept) return;
     const resolved = profile?.department ? resolveDepartment(profile.department) : '';
-    if (resolved) { setDept(resolved); return; }
+    if (resolved) { setPersonalDept(resolved); return; }
     const onboard = getOnboardingData();
     if (onboard?.department) {
       const r = resolveDepartment(onboard.department);
-      if (r) setDept(r);
+      if (r) setPersonalDept(r);
     }
-  }, [profile?.department, dept]);
+  }, [profile?.department, personalDept]);
+
+  const effectiveRole = config.getEffectiveRole(email, profile.role);
+  const canBrowseAllDepts = !!email && (config.ownerEmails.includes(email) || effectiveRole === 'admin' || effectiveRole === 'manager');
+  const deptMode: 'specific' | 'all' = canBrowseAllDepts && deptChoice === '__all' ? 'all' : 'specific';
+  const dept = deptMode === 'all' ? '' : deptChoice === '__mine' ? personalDept : deptChoice;
+
+  const deptOptions = useMemo(() => [
+    {
+      value: '__mine',
+      label: personalDept ? `My Department — ${getDepartmentDisplayName(personalDept)}` : 'My Department',
+      icon: 'fa-user-check',
+    },
+    { value: '__all', label: 'All Departments', icon: 'fa-globe' },
+    ...FACULTIES.flatMap(f => f.departments.map(d => ({
+      value: d.id,
+      label: `${d.shortName} — ${d.name}`,
+      icon: d.icon || 'fa-building',
+      group: f.name,
+    }))),
+  ], [personalDept]);
 
   useEffect(() => {
     if (appliedRef.current) return;
@@ -89,6 +112,19 @@ export default function RoutinePage() {
           Browse class routines, exam routines, seat plans, and teacher schedules for every department at IIUC.
         </p>
       </header>
+      {canBrowseAllDepts && (
+        <div className="mb-4 max-w-md">
+          <label className="text-[0.78rem] font-semibold text-dark-text mb-2 block">Department</label>
+          <CustomSelect
+            options={deptOptions}
+            value={deptChoice}
+            onChange={setDeptChoice}
+            placeholder="Select department..."
+            searchable
+            size="md"
+          />
+        </div>
+      )}
       <div className="flex gap-1 mb-5 p-1 bg-dark-bg2 border border-dark-border rounded-xl">
         {tabBtn('class', 'Class Routine', 'Class', 'fas fa-calendar-alt')}
         {tabBtn('exam', 'Exam Routine', 'Exam', 'fas fa-file-alt')}
@@ -96,7 +132,7 @@ export default function RoutinePage() {
         {canUseTeacherTab && tabBtn('teacher', 'My Routine', 'Mine', 'fas fa-chalkboard-teacher')}
       </div>
 
-      {tab === 'class' && <RoutineView dept={dept} />}
+      {tab === 'class' && <RoutineView dept={dept} deptMode={deptMode} />}
       {tab === 'exam' && <ExamRoutineView dept={dept} />}
       {tab === 'seatplan' && <SeatPlanView dept={dept} />}
       {canUseTeacherTab && tab === 'teacher' && <TeacherRoutineView initialTeacher={teacherName || undefined} onTeacherChange={handleTeacherChange} />}

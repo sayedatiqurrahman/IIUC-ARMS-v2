@@ -3,10 +3,10 @@
 import type { RoutineItem, RoutinePeriod, RoutineSlot } from './types';
 import { getDepartmentDisplayName } from '@/lib/departments';
 import { toWhatsAppLink } from '@/lib/whatsapp';
-import { useTeacherPhones } from './useTeacherPhones';
+import { useTeacherContacts, findTeacherContact } from './useTeacherPhones';
 
-export default function RoutinePlainTable({ routine }: { routine: RoutineItem }) {
-  const phones = useTeacherPhones();
+export default function RoutinePlainTable({ routine, includeCourseInfo = true }: { routine: RoutineItem; includeCourseInfo?: boolean }) {
+  const contacts = useTeacherContacts();
   const classPeriods = routine.periods.filter(p => !p.isBreak);
   const isOffDay = (day: string) => classPeriods.every((_, i) => !routine.slots.find(s => s.day === day && s.period === i));
   const isBoth = routine.gender === 'both';
@@ -99,37 +99,50 @@ export default function RoutinePlainTable({ routine }: { routine: RoutineItem })
       ) : (
         renderTable(routine.periods, routine.slots)
       )}
-      {routine.courses.length > 0 && (
+      {includeCourseInfo && routine.courses.length > 0 && (
         <div style={{ marginTop: '16px' }}>
           <h4 style={{ fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>Course Information</h4>
-          <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #000', fontSize: '0.72rem' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #000', fontSize: '0.72rem', tableLayout: 'fixed' }}>
+            <colgroup>
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '32%' }} />
+              <col style={{ width: '26%' }} />
+              <col style={{ width: '29%' }} />
+            </colgroup>
             <thead>
               <tr>
                 <th style={{ border: '1px solid #000', padding: '4px 8px', textAlign: 'left' }}>Code</th>
                 <th style={{ border: '1px solid #000', padding: '4px 8px', textAlign: 'left' }}>Course Title</th>
                 <th style={{ border: '1px solid #000', padding: '4px 8px', textAlign: 'left' }}>Instructor</th>
+                <th style={{ border: '1px solid #000', padding: '4px 8px', textAlign: 'left' }}>Contact</th>
               </tr>
             </thead>
             <tbody>
               {routine.courses.map(c => {
-                const phone = c.teacher ? phones[c.teacher.trim().toLowerCase()] : '';
+                const contact = findTeacherContact(contacts, c.teacher);
+                const phone = contact?.phone || '';
+                const email = contact?.email || '';
                 const waLink = phone ? toWhatsAppLink(phone) : '';
                 return (
                   <tr key={c.code}>
                     <td style={{ border: '1px solid #000', padding: '4px 8px', fontWeight: 700 }}>{c.code}{c.credit ? `(${c.credit})` : ''}</td>
-                    <td style={{ border: '1px solid #000', padding: '4px 8px' }}>{c.title}</td>
-                    <td style={{ border: '1px solid #000', padding: '4px 8px' }}>
-                      {c.teacher}
-                      {phone && (
-                        <div style={{ fontSize: '0.65rem', color: '#555' }}>
-                          {waLink ? (
-                            <a href={waLink} target="_blank" rel="noopener noreferrer" style={{ color: '#166534', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                              <i className="fab fa-whatsapp" style={{ color: '#25D366', fontSize: '0.75rem' }}></i>{phone}
-                            </a>
-                          ) : (
-                            <span>{phone}</span>
-                          )}
-                        </div>
+                    <td style={{ border: '1px solid #000', padding: '4px 8px', fontSize: '0.7rem', lineHeight: 1.3 }}>{c.title}</td>
+                    <td style={{ border: '1px solid #000', padding: '4px 8px', fontSize: '0.68rem', lineHeight: 1.3, wordBreak: 'break-word' }}>{c.teacher}</td>
+                    <td style={{ border: '1px solid #000', padding: '4px 8px', fontSize: '0.68rem', lineHeight: 1.3, wordBreak: 'break-all' }}>
+                      {phone ? (
+                        waLink ? (
+                          <a href={waLink} target="_blank" rel="noopener noreferrer" style={{ color: '#166534', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                            <i className="fab fa-whatsapp" style={{ color: '#25D366', fontSize: '0.75rem' }}></i>{phone}
+                          </a>
+                        ) : (
+                          <span>{phone}</span>
+                        )
+                      ) : email ? (
+                        <a href={`mailto:${email}`} style={{ color: '#166534', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <i className="fas fa-envelope" style={{ fontSize: '0.65rem' }}></i>{email}
+                        </a>
+                      ) : (
+                        <span style={{ color: '#999' }}>—</span>
                       )}
                     </td>
                   </tr>
