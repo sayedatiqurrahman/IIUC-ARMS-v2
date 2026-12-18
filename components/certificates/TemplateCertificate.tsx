@@ -257,7 +257,7 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
       styleTag.id = exportStylesId;
       document.head.appendChild(styleTag);
     }
-    styleTag.textContent = prefixedCss;
+    styleTag.textContent = prefixedCss + '\n#cert-export-container{line-height:normal}';
 
     try {
       // 3. Wait for fonts/images in the parent copy to be fully ready before capture
@@ -272,23 +272,10 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
         1000,
       );
 
-      // 4. Capture with canvas text rendering (reliable with loaded webfonts on
-      // mobile browsers); fall back to SVG foreignObject capture only on failure.
+      // 4. Capture via the browser layout engine (identical to preview);
+      // fall back to canvas rendering only if that fails.
       let dataUrl = '';
       try {
-        const { default: html2canvas } = await import('html2canvas');
-        const canvas = await html2canvas(container, {
-          width: 1123,
-          height: 794,
-          scale: 2,
-          backgroundColor: '#ffffff',
-          logging: false,
-          useCORS: true,
-          allowTaint: false,
-        });
-        dataUrl = canvas.toDataURL('image/png');
-        if (!dataUrl || dataUrl.length < 1000) throw new Error('Empty capture');
-      } catch {
         const { toPng } = await import('dom-to-image-more');
         dataUrl = await toPng(container, {
           width: 1123,
@@ -300,6 +287,19 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
           loadExternalStyleSheet: (href) => exportFontHrefs.has(href),
           ignoreCSSRuleErrors: true,
         });
+        if (!dataUrl || dataUrl.length < 1000) throw new Error('Empty capture');
+      } catch {
+        const { default: html2canvas } = await import('html2canvas');
+        const canvas = await html2canvas(container, {
+          width: 1123,
+          height: 794,
+          scale: 2,
+          backgroundColor: '#ffffff',
+          logging: false,
+          useCORS: true,
+          allowTaint: false,
+        });
+        dataUrl = canvas.toDataURL('image/png');
       }
 
       return { dataUrl, width: 1123, height: 794 };

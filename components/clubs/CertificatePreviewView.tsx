@@ -42,11 +42,12 @@ export default function CertificatePreviewView({ params, certificateId }: { para
       const data = await res.json();
       setValid(data.valid);
       if (data.valid && data.certificate) {
-        setCert(data.certificate);
+        const certWithSource = { ...data.certificate, source: data.source };
+        setCert(certWithSource);
         setViewTheme(data.theme || DEFAULT_THEME);
         setTemplate(data.template || null);
         if (!data.template) {
-          const pdfData = toCertPDFData(data.certificate);
+          const pdfData = toCertPDFData(certWithSource);
           const { exportCertificateImage } = await import('@/lib/club-cert-pdf');
           const url = await exportCertificateImage(pdfData, 'png', 1600);
           setPreviewUrl(url);

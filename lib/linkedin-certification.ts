@@ -15,18 +15,24 @@ export function defaultLinkedInCertification(
   const validIssued = !isNaN(issued.getTime()) ? issued : new Date();
   const eventName = String(cert?.eventName || '').trim();
   const post = String(cert?.post || '').trim();
-  const organization = String(
-    cert?.organization || cert?.club?.name || cert?.org?.name || 'IIUC-ARMS',
+  const rawOrganization = String(
+    cert?.organization || cert?.club?.name || cert?.org?.name || 'IIUC ARMS',
   ).trim();
+  const organization = /^iiuc[\s-]*arms$/i.test(rawOrganization) ? 'IIUC ARMS' : rawOrganization;
+
+  const isContributor =
+    cert?.source === 'contributor' ||
+    !!cert?.contributionData ||
+    /^iiuc[\s-]*arms$/i.test(organization);
 
   let name = 'Certificate of Recognition';
-  if (cert?.source === 'contributor') name = 'IIUC-ARMS Open Source Contributor Certificate';
+  if (isContributor) name = 'Open Source Contribution to IIUC ARMS';
   else if (eventName) name = eventName;
   else if (post) name = `${post} Certificate`;
 
   return {
     name,
-    organizationName: organization || 'IIUC-ARMS',
+    organizationName: organization || 'IIUC ARMS',
     issueMonth: String(validIssued.getMonth() + 1),
     issueYear: String(validIssued.getFullYear()),
     credentialId: String(cert?.certificateId || '').trim(),
