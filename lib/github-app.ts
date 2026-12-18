@@ -36,13 +36,25 @@ export function generateJWT(): string {
   return `${signingInput}.${signature}`;
 }
 
+let installationsCache: { at: number; value: any[] } | null = null;
+let installationsInflight: Promise<any[]> | null = null;
+
 export async function getAppInstallations() {
-  const jwt = generateJWT();
-  const res = await fetch(`${GITHUB_API}/app/installations`, {
-    headers: { Authorization: `Bearer ${jwt}`, Accept: 'application/vnd.github.v3+json' },
+  if (installationsCache && Date.now() - installationsCache.at < 10 * 60 * 1000) return installationsCache.value;
+  if (installationsInflight) return installationsInflight;
+  installationsInflight = (async () => {
+    const jwt = generateJWT();
+    const res = await fetch(`${GITHUB_API}/app/installations`, {
+      headers: { Authorization: `Bearer ${jwt}`, Accept: 'application/vnd.github.v3+json' },
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    installationsCache = { at: Date.now(), value: Array.isArray(data) ? data : [] };
+    return installationsCache.value;
+  })().finally(() => {
+    installationsInflight = null;
   });
-  if (!res.ok) return [];
-  return res.json();
+  return installationsInflight;
 }
 
 export async function getInstallationInfo(installationId: number): Promise<{ accountLogin: string; accountId: number; avatarUrl: string } | null> {
@@ -61,7 +73,11 @@ export async function getInstallationInfo(installationId: number): Promise<{ acc
   };
 }
 
+const tokenCache = new Map<number, { token: string; expiresAt: number }>();
+
 export async function getInstallationAccessToken(installationId: number): Promise<string> {
+  const cached = tokenCache.get(installationId);
+  if (cached && cached.expiresAt - Date.now() > 60 * 1000) return cached.token;
   const jwt = generateJWT();
   const res = await fetch(`${GITHUB_API}/app/installations/${installationId}/access_tokens`, {
     method: 'POST',
@@ -72,6 +88,8 @@ export async function getInstallationAccessToken(installationId: number): Promis
     throw new Error(err.message || `Failed to get installation token: ${res.status}`);
   }
   const data = await res.json();
+  const expiresAt = data.expires_at ? Date.parse(data.expires_at) : Date.now() + 50 * 60 * 1000;
+  if (data.token) tokenCache.set(installationId, { token: data.token, expiresAt });
   return data.token;
 }
 

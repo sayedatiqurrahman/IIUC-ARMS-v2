@@ -86,11 +86,20 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
     const upperId = certificateId.toUpperCase();
     const { prisma } = await import('@/lib/prisma');
 
-    // First: check club certificates
-    const cert = await prisma.clubCertificate.findUnique({
-      where: { certificateId: upperId },
-      include: { club: { select: { name: true, slug: true, department: true, logoUrl: true } } },
-    });
+    // Check all three certificate tables in parallel and pick in priority order.
+    const [cert, studioCertPre, contributorCertPre] = await Promise.all([
+      prisma.clubCertificate.findUnique({
+        where: { certificateId: upperId },
+        include: { club: { select: { name: true, slug: true, department: true, logoUrl: true } } },
+      }),
+      prisma.studioCertificate.findUnique({
+        where: { certificateId: upperId },
+        include: { org: { select: { name: true, slug: true, logoUrl: true, type: true } } },
+      }),
+      prisma.contributorCertificate.findUnique({
+        where: { certificateId: upperId },
+      }),
+    ]);
     if (cert) {
       // Resolve the design used for this certificate: event theme first, then
       // the club's custom theme, otherwise the client falls back to the default.
@@ -110,11 +119,15 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
       } catch {
         theme = null;
       }
+      const [clubTemplate, clubIssuer] = await Promise.all([
+        getTemplate(prisma, cert.templateId),
+        getIssuer(prisma, cert.issuedBy),
+      ]);
       return NextResponse.json({
         valid: true,
         source: 'club',
         theme,
-        template: await getTemplate(prisma, cert.templateId),
+        template: clubTemplate,
         certificate: {
           certificateId: cert.certificateId,
           memberName: formatPersonName(cert.memberName),
@@ -127,25 +140,25 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
           signatories: cert.signatories ? JSON.parse(cert.signatories) : [],
           issuedAt: cert.issuedAt,
           issuedBy: cert.issuedBy,
-          issuer: await getIssuer(prisma, cert.issuedBy),
+          issuer: clubIssuer,
           organization: cert.club.name,
           organizationLogo: cert.club.logoUrl,
           organizationDepartment: cert.club.department,
           organizationSlug: cert.club.slug,
         },
-      });
+      }, { headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' } });
     }
 
-    // Second: check studio certificates
-    const studioCert = await prisma.studioCertificate.findUnique({
-      where: { certificateId: upperId },
-      include: { org: { select: { name: true, slug: true, logoUrl: true, type: true } } },
-    });
+    const studioCert = studioCertPre;
     if (studioCert) {
+      const [studioTemplate, studioIssuer] = await Promise.all([
+        getTemplate(prisma, studioCert.templateId),
+        getIssuer(prisma, studioCert.issuedBy),
+      ]);
       return NextResponse.json({
         valid: true,
         source: 'studio',
-        template: await getTemplate(prisma, studioCert.templateId),
+        template: studioTemplate,
         certificate: {
           certificateId: studioCert.certificateId,
           memberName: formatPersonName(studioCert.memberName),
@@ -158,19 +171,16 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
           signatories: studioCert.signatories ? JSON.parse(studioCert.signatories) : [],
           issuedAt: studioCert.issuedAt,
           issuedBy: studioCert.issuedBy,
-          issuer: await getIssuer(prisma, studioCert.issuedBy),
+          issuer: studioIssuer,
           organization: studioCert.org.name,
           organizationLogo: studioCert.org.logoUrl,
           organizationType: studioCert.org.type,
           organizationSlug: studioCert.org.slug,
         },
-      });
+      }, { headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' } });
     }
 
-    // Third: check auto-generated contributor certificates
-    const contributorCert = await prisma.contributorCertificate.findUnique({
-      where: { certificateId: upperId },
-    });
+    const contributorCert = contributorCertPre;
     if (contributorCert) {
       let snapshot: any = null;
       let signatories: any[] = [];
@@ -263,7 +273,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
           avatarUrl: contributorCert.avatarUrl,
           contributionData: snapshot,
         },
-      });
+      }, { headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' } });
     }
 
     return NextResponse.json({ valid: false, error: 'Certificate not found' });

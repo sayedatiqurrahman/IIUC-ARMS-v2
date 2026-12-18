@@ -197,6 +197,9 @@ export interface AppState {
   setOnboardingData: (data: OnboardingData) => void;
   loadOnboarding: () => void;
   clearOnboarding: () => void;
+  onboardingEditOpen: boolean;
+  openOnboardingEdit: () => void;
+  closeOnboardingEdit: () => void;
 
   getUploadTree: () => any[];
   getUploadDepartments: () => { id: string; name: string; shortName: string; icon: string; facultyName: string; facultyShortName: string; facultyIcon: string; files: number; semesters: number }[];

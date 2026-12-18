@@ -6,11 +6,11 @@ interface DepartmentsViewProps {
   departments: any[];
   onboardData: any;
   userDeptId: string | null;
-  clearOnboarding: () => void;
+  onEditPersonalize: () => void;
   navigateToDepartment: (id: string) => void;
 }
 
-export default function DepartmentsView({ departments, onboardData, userDeptId, clearOnboarding, navigateToDepartment }: DepartmentsViewProps) {
+export default function DepartmentsView({ departments, onboardData, userDeptId, onEditPersonalize, navigateToDepartment }: DepartmentsViewProps) {
   let visibleDepts = departments;
   if (onboardData?.fileView === 'my-semester-only' && userDeptId) {
     visibleDepts = departments.filter(d => d.id === userDeptId);
@@ -61,7 +61,7 @@ export default function DepartmentsView({ departments, onboardData, userDeptId, 
             {onboardData.fileView === 'my-semester-only' ? ' (My Semester Only)' : ' (All Prioritized)'}
           </span>
           <button
-            onClick={() => { clearOnboarding(); window.history.replaceState({}, '', window.location.pathname); window.location.reload(); }}
+            onClick={() => onEditPersonalize()}
             className="ml-auto px-3 py-1.5 rounded-lg bg-qsis/10 border border-qsis/30 text-qsis text-[0.75rem] font-semibold cursor-pointer hover:bg-qsis/20 transition-colors flex-shrink-0"
           >
             <i className="fas fa-edit mr-1"></i> Edit Personalize

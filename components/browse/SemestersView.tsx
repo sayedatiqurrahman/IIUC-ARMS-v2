@@ -7,7 +7,7 @@ interface SemestersViewProps {
   currentDept: string | null;
   goBack: () => void;
   onboardData: any;
-  clearOnboarding: () => void;
+  onEditPersonalize: () => void;
   isMySemesterOnly: boolean;
   personalizedSemesters: any[];
   userSemesterId: string | null;
@@ -15,7 +15,7 @@ interface SemestersViewProps {
 }
 
 export default function SemestersView({
-  currentDept, goBack, onboardData, clearOnboarding,
+  currentDept, goBack, onboardData, onEditPersonalize,
   isMySemesterOnly, personalizedSemesters, userSemesterId, navigateToSemester,
 }: SemestersViewProps) {
   let deptLabel = 'Semesters';
@@ -48,7 +48,7 @@ export default function SemestersView({
             )}
           </span>
           <button
-            onClick={() => { clearOnboarding(); window.history.replaceState({}, '', window.location.pathname); window.location.reload(); }}
+            onClick={() => onEditPersonalize()}
             className="ml-auto px-3 py-1.5 rounded-lg bg-qsis/10 border border-qsis/30 text-qsis text-[0.75rem] font-semibold cursor-pointer hover:bg-qsis/20 transition-colors flex-shrink-0"
           >
             <i className="fas fa-edit mr-1"></i> Edit Personalize

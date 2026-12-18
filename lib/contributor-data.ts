@@ -193,7 +193,7 @@ function withPage(url: string, page: number): string {
 
 async function fetchPage(url: string, token: string): Promise<{ data: any[]; link: string }> {
   try {
-    const res = await fetch(url, { headers: ghHeaders(token) });
+    const res = await fetch(url, { headers: ghHeaders(token), next: { revalidate: 900 } } as RequestInit);
     if (!res.ok) return { data: [], link: '' };
     const data = await res.json();
     return { data: Array.isArray(data) ? data : [], link: res.headers.get('link') || '' };
@@ -210,8 +210,8 @@ async function fetchAllPages(url: string, token: string, maxPages = 10): Promise
   const pages: number[] = [];
   for (let p = 2; p <= lastPage; p++) pages.push(p);
 
-  for (let i = 0; i < pages.length; i += 6) {
-    const batch = pages.slice(i, i + 6);
+  for (let i = 0; i < pages.length; i += 10) {
+    const batch = pages.slice(i, i + 10);
     const batchResults = await Promise.all(batch.map((p) => fetchPage(withPage(url, p), token)));
     for (const r of batchResults) results.push(...r.data);
   }
@@ -226,7 +226,19 @@ function noreplyLogin(email: string): string {
   return plus >= 0 ? local.slice(plus + 1) : local;
 }
 
+let emailMapCache: { at: number; value: Map<string, string> } | null = null;
+let emailMapInflight: Promise<Map<string, string>> | null = null;
+
 async function loadEmailMap(): Promise<Map<string, string>> {
+  if (emailMapCache && Date.now() - emailMapCache.at < CACHE_TTL) return emailMapCache.value;
+  if (emailMapInflight) return emailMapInflight;
+  emailMapInflight = buildEmailMap().finally(() => {
+    emailMapInflight = null;
+  });
+  return emailMapInflight;
+}
+
+async function buildEmailMap(): Promise<Map<string, string>> {
   const map = new Map<string, string>();
   try {
     const { prisma } = await import('@/lib/prisma');
@@ -250,6 +262,7 @@ async function loadEmailMap(): Promise<Map<string, string>> {
       } catch {}
     }
   } catch {}
+  emailMapCache = { at: Date.now(), value: map };
   return map;
 }
 
@@ -267,8 +280,12 @@ export async function loadAllCommits(): Promise<ContributorCommit[]> {
     const emailMap = await loadEmailMap();
     const commits: ContributorCommit[] = [];
 
-    for (const r of CONTRIBUTOR_REPOS) {
-      const raw = await fetchAllPages(`${GITHUB_API}/repos/${config.owner}/${r.repo}/commits`, token, 40);
+    const rawCommitsByRepo = await Promise.all(
+      CONTRIBUTOR_REPOS.map((r) => fetchAllPages(`${GITHUB_API}/repos/${config.owner}/${r.repo}/commits`, token, 40)),
+    );
+    for (let repoIdx = 0; repoIdx < CONTRIBUTOR_REPOS.length; repoIdx++) {
+      const r = CONTRIBUTOR_REPOS[repoIdx];
+      const raw = rawCommitsByRepo[repoIdx];
       for (const c of raw) {
         const authorLogin = (c.author?.login || '').trim();
         const committerLogin = (c.committer?.login || '').trim();
@@ -332,12 +349,14 @@ export async function loadAllPRs(): Promise<ContributorPR[]> {
     const token = await getGithubToken();
     const prs: ContributorPR[] = [];
 
-    for (const r of CONTRIBUTOR_REPOS) {
-      const raw = await fetchAllPages(
-        `${GITHUB_API}/repos/${config.owner}/${r.repo}/pulls?state=all`,
-        token,
-        10,
-      );
+    const rawPrsByRepo = await Promise.all(
+      CONTRIBUTOR_REPOS.map((r) =>
+        fetchAllPages(`${GITHUB_API}/repos/${config.owner}/${r.repo}/pulls?state=all`, token, 10),
+      ),
+    );
+    for (let repoIdx = 0; repoIdx < CONTRIBUTOR_REPOS.length; repoIdx++) {
+      const r = CONTRIBUTOR_REPOS[repoIdx];
+      const raw = rawPrsByRepo[repoIdx];
       for (const pr of raw) {
         const login = (pr.user?.login || '').trim();
         if (!login || isBot(login)) continue;
@@ -413,7 +432,7 @@ export async function loadContributors(): Promise<{ contributors: Contributor[];
     fetchAllPages(`${GITHUB_API}/repos/${config.owner}/${config.sourceRepo}/contributors`, token),
     fetchAllPages(`${GITHUB_API}/repos/${config.owner}/${config.repo}/contributors`, token),
     fetchAllPages(`${GITHUB_API}/repos/${config.owner}/${config.sourceRepo}/issues?state=all`, token),
-    fetch(`https://raw.githubusercontent.com/${config.creativeHub.owner}/${config.creativeHub.repo}/main/authors.json`, { cache: 'no-store' })
+    fetch(`https://raw.githubusercontent.com/${config.creativeHub.owner}/${config.creativeHub.repo}/main/authors.json`, { next: { revalidate: 900 } } as RequestInit)
       .then((res) => res.json().catch(() => null)),
   ]);
 

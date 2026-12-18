@@ -13,12 +13,13 @@ import {
 export type { OnboardingData };
 export { getOnboardingData, hasDismissedOnboarding, dismissOnboarding, setOnboardingData, clearOnboardingData } from '@/lib/onboarding-storage';
 
-export default function OnboardingModal({ onComplete, onClose, initialDept, initialSemester, initialGender }: {
+export default function OnboardingModal({ onComplete, onClose, initialDept, initialSemester, initialGender, initialFileView }: {
   onComplete: (data: OnboardingData) => void;
   onClose: () => void;
   initialDept?: string;
   initialSemester?: string;
   initialGender?: string;
+  initialFileView?: string;
 }) {
   const allDepts = getAllDepartments();
 
@@ -37,7 +38,7 @@ export default function OnboardingModal({ onComplete, onClose, initialDept, init
 
   const [gender, setGender] = useState<'male' | 'female'>(initialGender === 'female' ? 'female' : 'male');
   const [semester, setSemester] = useState(matchedSem || config.semesters[0]?.label || '1st Semester');
-  const [fileView, setFileView] = useState<'all-prioritized' | 'my-semester-only'>('all-prioritized');
+  const [fileView, setFileView] = useState<'all-prioritized' | 'my-semester-only'>(initialFileView === 'my-semester-only' ? 'my-semester-only' : 'all-prioritized');
   const [step, setStep] = useState(0);
   const [selectedDeptId, setSelectedDeptId] = useState(defaultDept?.department.id || 'qsis');
   const [showDeptPicker, setShowDeptPicker] = useState(false);

@@ -59,10 +59,11 @@ function markRun(jobId: string) {
  * Runs due jobs via POST /api/cron/run with { jobId }.
  * Falls back to /api/publish-scheduled for default behavior.
  */
-export function useScheduledPublishPoller() {
+export function useScheduledPublishPoller(enabled = true) {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     const poll = async () => {
       const dueJobs = getDueJobs();
       if (dueJobs.length > 0) {

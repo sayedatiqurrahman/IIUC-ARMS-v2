@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CertPDFData, exportCertificateImage, downloadCertPDF, downloadCertPNG } from '@/lib/club-cert-pdf';
+import type { CertPDFData } from '@/lib/club-cert-pdf';
 import { DEFAULT_THEME } from '@/lib/cert-theme';
 import { DEFAULT_CONTRIBUTOR_SIGNATURE } from '@/lib/cert-template';
 import TemplateCertificate, { TemplateCertificateHandle } from '@/components/certificates/TemplateCertificate';
@@ -47,6 +47,7 @@ export default function CertificatePreviewView({ params, certificateId }: { para
         setTemplate(data.template || null);
         if (!data.template) {
           const pdfData = toCertPDFData(data.certificate);
+          const { exportCertificateImage } = await import('@/lib/club-cert-pdf');
           const url = await exportCertificateImage(pdfData, 'png', 1600);
           setPreviewUrl(url);
         }
@@ -128,7 +129,10 @@ export default function CertificatePreviewView({ params, certificateId }: { para
     if (!cert) return;
     try {
       if (template) await templateRef.current?.downloadPdf();
-      else downloadCertPDF(toCertPDFData(cert));
+      else {
+        const { downloadCertPDF } = await import('@/lib/club-cert-pdf');
+        await downloadCertPDF(toCertPDFData(cert));
+      }
     } catch { alert('Failed to download PDF'); }
   }
 
@@ -136,7 +140,10 @@ export default function CertificatePreviewView({ params, certificateId }: { para
     if (!cert) return;
     try {
       if (template) await templateRef.current?.downloadPng();
-      else downloadCertPNG(toCertPDFData(cert));
+      else {
+        const { downloadCertPNG } = await import('@/lib/club-cert-pdf');
+        await downloadCertPNG(toCertPDFData(cert));
+      }
     } catch { alert('Failed to download PNG'); }
   }
 

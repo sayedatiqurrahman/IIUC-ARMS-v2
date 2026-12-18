@@ -17,7 +17,7 @@ import { isStandalone, isInBrowser, isIOSBrowser, type BeforeInstallPromptEvent 
 import { useTurnstile } from '@/lib/useTurnstile';
 import { useUserAccess } from '@/lib/useUserAccess';
 import { useScheduledPublishPoller } from '@/hooks/useScheduledPublishPoller';
-import { handleGoogleRedirectResult } from '@/lib/firebase';
+
 import dynamic from 'next/dynamic';
 const DocumentViewer = dynamic(() => import('./DocumentViewer'), { ssr: false });
 const InstallAppButton = dynamic(() => import('@/components/dashboard/InstallAppButton'), { ssr: false });
@@ -41,7 +41,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   // Poll scheduled-publish jobs every 5 min (replaces Vercel cron on Hobby plan)
-  useScheduledPublishPoller();
+  useScheduledPublishPoller(!isPublicCertificateView);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -152,15 +152,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   // Handle Google redirect result (for Brave/browsers that block popup)
   useEffect(() => {
-    handleGoogleRedirectResult().then(async (result) => {
-      if (result?.idToken) {
-        const res = await signIn('credentials', { idToken: result.idToken, redirect: false });
-        if (res?.ok) {
-          window.location.reload();
+    if (isPublicCertificateView) return;
+    import('@/lib/firebase')
+      .then((m) => m.handleGoogleRedirectResult())
+      .then(async (result) => {
+        if (result?.idToken) {
+          const res = await signIn('credentials', { idToken: result.idToken, redirect: false });
+          if (res?.ok) {
+            window.location.reload();
+          }
         }
-      }
-    }).catch(() => {});
-  }, []);
+      })
+      .catch(() => {});
+  }, [isPublicCertificateView]);
 
   const goHome = useAppStore(s => s.goHome);
   const setUploadOpen = useAppStore(s => s.setUploadOpen);
@@ -186,6 +190,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const navigateToDashboard = useAppStore(s => s.navigateToDashboard);
   const loadOnboarding = useAppStore(s => s.loadOnboarding);
   const setStoreOnboarding = useAppStore(s => s.setOnboardingData);
+  const onboardingEditOpen = useAppStore(s => s.onboardingEditOpen);
+  const closeOnboardingEdit = useAppStore(s => s.closeOnboardingEdit);
+  const currentOnboarding = useAppStore(s => s.onboardingData);
   const updateProfile = useAppStore(s => s.updateProfile);
 
   // ─── GitHub connect prompt (shown before opening upload panel when not connected) ───
@@ -1216,15 +1223,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* ONBOARDING MODAL */}
-      {showOnboarding && !isPublicCertificateView && (
+      {(showOnboarding || onboardingEditOpen) && !isPublicCertificateView && (
         <OnboardingModal
-          initialDept={profile.department || undefined}
-          initialSemester={profile.semester ? (config.semesters.find(s => s.id === profile.semester)?.label || profile.semester) : undefined}
-          initialGender={profile.gender || undefined}
+          initialDept={currentOnboarding?.department || profile.department || undefined}
+          initialSemester={currentOnboarding?.semester || (profile.semester ? (config.semesters.find(s => s.id === profile.semester)?.label || profile.semester) : undefined)}
+          initialGender={currentOnboarding?.gender || profile.gender || undefined}
+          initialFileView={currentOnboarding?.fileView}
           onComplete={(data) => {
             setStoreOnboarding(data);
             dismissOnboarding();
             setShowOnboarding(false);
+            closeOnboardingEdit();
             setOnboardingDone(true);
             // Bidirectional sync: save department + semester + gender to server
             // profile — but only when the user is actually signed in. Anonymous
@@ -1233,9 +1242,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             if (status === 'authenticated') {
               const semId = config.semesters.find(s => s.label === data.semester)?.id || data.semester;
               updateProfile({ department: data.department, semester: semId, gender: data.gender });
+              if (!profile.email) {
+                fetch('/api/profile', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ department: data.department, semester: semId, gender: data.gender }),
+                }).catch(() => {});
+              }
             }
           }}
-          onClose={() => { dismissOnboarding(); setShowOnboarding(false); setOnboardingDone(true); }}
+          onClose={() => {
+            if (onboardingEditOpen && !showOnboarding) {
+              closeOnboardingEdit();
+            } else {
+              dismissOnboarding();
+              setShowOnboarding(false);
+              closeOnboardingEdit();
+              setOnboardingDone(true);
+            }
+          }}
         />
       )}
 

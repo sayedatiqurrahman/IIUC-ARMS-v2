@@ -63,7 +63,7 @@ export default function BrowsePage() {
   const loading = useAppStore(s => s.loading);
   const error = useAppStore(s => s.error);
   const onboardData = useAppStore(s => s.onboardingData);
-  const clearOnboarding = useAppStore(s => s.clearOnboarding);
+  const openOnboardingEdit = useAppStore(s => s.openOnboardingEdit);
   const view = useAppStore(s => s.view);
   const currentSem = useAppStore(s => s.currentSem);
   const currentCat = useAppStore(s => s.currentCat);
@@ -769,7 +769,7 @@ export default function BrowsePage() {
       {!loading && !error && !isSearching && view === 'departments' && (
         <DepartmentsView
           departments={departments} onboardData={onboardData}
-          userDeptId={userDeptId} clearOnboarding={clearOnboarding}
+          userDeptId={userDeptId} onEditPersonalize={openOnboardingEdit}
           navigateToDepartment={navigateToDepartment}
         />
       )}
@@ -777,7 +777,7 @@ export default function BrowsePage() {
       {!loading && !error && !isSearching && view === 'semesters' && (
         <SemestersView
           currentDept={currentDept} goBack={goBack}
-          onboardData={onboardData} clearOnboarding={clearOnboarding}
+          onboardData={onboardData} onEditPersonalize={openOnboardingEdit}
           isMySemesterOnly={!!isMySemesterOnly} personalizedSemesters={personalizedSemesters}
           userSemesterId={userSemesterId} navigateToSemester={navigateToSemester}
         />

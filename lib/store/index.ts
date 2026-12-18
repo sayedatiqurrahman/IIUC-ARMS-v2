@@ -94,6 +94,9 @@ export const useAppStore = create<AppState>((set, get) => {
       clearOnboardingStorage();
       set({ onboardingData: null });
     },
+    onboardingEditOpen: false,
+    openOnboardingEdit: () => set({ onboardingEditOpen: true }),
+    closeOnboardingEdit: () => set({ onboardingEditOpen: false }),
 
     imgZoom: 100,
     imgRotation: 0,

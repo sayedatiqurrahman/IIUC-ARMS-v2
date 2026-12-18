@@ -1,7 +1,6 @@
 'use client';
 
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import QRCode from 'qrcode';
 import { buildTemplateValues, renderTemplateDocument } from '@/lib/cert-template';
 
 export interface TemplateCertificateHandle {
@@ -18,6 +17,97 @@ interface Props {
 
 const exportStylesId = 'cert-export-styles';
 const exportContainerId = 'cert-export-container';
+
+function waitForStylesheetLink(link: HTMLLinkElement, timeoutMs = 30000): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if ((link as any).sheet) {
+      resolve();
+      return;
+    }
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve();
+    };
+    link.addEventListener('load', finish, { once: true });
+    link.addEventListener('error', finish, { once: true });
+    timer = setTimeout(finish, timeoutMs);
+  });
+}
+
+function withTimeout(promise: Promise<unknown>, timeoutMs: number): Promise<void> {
+  return Promise.race([
+    promise.then(() => undefined).catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
+async function waitForExportImages(container: HTMLElement) {
+  const images = Array.from(container.querySelectorAll('img'));
+  await Promise.all(
+    images.map(async (img) => {
+      try {
+        if (typeof (img as any).decode === 'function') {
+          await withTimeout((img as any).decode(), 5000);
+        }
+      } catch {}
+      if (!img.complete) {
+        await new Promise<void>((resolve) => {
+          img.addEventListener('load', () => resolve(), { once: true });
+          img.addEventListener('error', () => resolve(), { once: true });
+          setTimeout(resolve, 5000);
+        });
+      }
+    }),
+  );
+}
+
+async function waitForExportFonts(container: HTMLElement, cssText: string) {
+  const families = new Set<string>();
+  const familyRe = /font-family\s*:\s*([^;}{]+)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = familyRe.exec(cssText)) !== null) {
+    for (const raw of match[1].split(',')) {
+      const name = raw.trim().replace(/^['"]|['"]$/g, '').trim();
+      if (name) families.add(name);
+    }
+  }
+  const sample = 'Sayed Atiqur Rahman 665 commits Founder & Lead IIUC-ARMS';
+  const loads: Promise<unknown>[] = [];
+  try {
+    for (const el of Array.from(container.querySelectorAll('*'))) {
+      const cs = getComputedStyle(el);
+      const fams = cs.fontFamily.split(',').map((s) => s.trim().replace(/^['"]|['"]$/g, '').trim()).filter(Boolean);
+      for (const fam of fams) families.add(fam);
+      const weights = Array.from(new Set(['400', cs.fontWeight || '400']));
+      for (const fam of fams) {
+        for (const weight of weights) {
+          try {
+            loads.push(document.fonts.load(`${cs.fontStyle || 'normal'} ${weight} 16px "${fam}"`, sample));
+          } catch {}
+        }
+      }
+    }
+  } catch {}
+  try {
+    for (const face of Array.from((document.fonts as any).values?.() || []) as any[]) {
+      if (face?.load) loads.push(face.load());
+    }
+  } catch {}
+  for (const fam of Array.from(families)) {
+    try {
+      loads.push(document.fonts.load(`16px "${fam}"`, sample));
+      loads.push(document.fonts.load(`700 16px "${fam}"`, sample));
+    } catch {}
+  }
+  await withTimeout(Promise.allSettled(loads) as unknown as Promise<unknown>, 30000);
+  try {
+    await withTimeout(document.fonts.ready as unknown as Promise<unknown>, 30000);
+  } catch {}
+}
 
 async function waitForFrame(iframe: HTMLIFrameElement): Promise<HTMLElement> {
   const doc = iframe.contentDocument;
@@ -80,15 +170,18 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
   const resolvedSiteUrl = siteUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://arms.iiuc.net');
 
   useEffect(() => {
+    let cancelled = false;
     const url = `${resolvedSiteUrl}/certificate/preview/${cert?.certificateId || ''}`;
-    QRCode.toDataURL(url, {
-      width: 320,
-      margin: 2,
-      errorCorrectionLevel: 'H',
-      color: { dark: '#1a1a2e', light: '#ffffff' },
-    })
-      .then(setQrDataUrl)
-      .catch(() => setQrDataUrl(''));
+    import('qrcode')
+      .then((mod: any) => (mod.default || mod).toDataURL(url, {
+        width: 320,
+        margin: 2,
+        errorCorrectionLevel: 'H',
+        color: { dark: '#1a1a2e', light: '#ffffff' },
+      }))
+      .then((dataUrl: string) => { if (!cancelled) setQrDataUrl(dataUrl); })
+      .catch(() => { if (!cancelled) setQrDataUrl(''); });
+    return () => { cancelled = true; };
   }, [cert?.certificateId, resolvedSiteUrl]);
 
   const doc = useMemo(() => {
@@ -106,16 +199,21 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
     await waitForFrame(iframe);
 
     // 2. Prepare parent context for capture
-    // Copy font links
+    // Copy font links and wait for them to actually load (important on slower mobile networks)
     const links = Array.from(iframeDoc.querySelectorAll('link[rel="stylesheet"]')) as HTMLLinkElement[];
+    const linkWaits: Promise<void>[] = [];
     for (const link of links) {
-      if (!document.querySelector(`link[href="${link.href}"]`)) {
-        const l = document.createElement('link');
-        l.rel = 'stylesheet';
-        l.href = link.href;
-        document.head.appendChild(l);
+      let parentLink = document.querySelector(`link[href="${link.href}"]`) as HTMLLinkElement | null;
+      if (!parentLink) {
+        parentLink = document.createElement('link');
+        parentLink.rel = 'stylesheet';
+        parentLink.href = link.href;
+        document.head.appendChild(parentLink);
       }
+      linkWaits.push(waitForStylesheetLink(parentLink));
     }
+    await Promise.all(linkWaits);
+    const exportFontHrefs = new Set(links.map((l) => l.href));
 
     // Create hidden container in parent
     let container = document.getElementById(exportContainerId);
@@ -134,6 +232,8 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
       background: 'white',
       zIndex: '-100',
     });
+    container.style.setProperty('text-size-adjust', '100%');
+    container.style.setProperty('-webkit-text-size-adjust', '100%');
     container.innerHTML = iframeDoc.body.innerHTML;
 
     // Isolate and inject styles
@@ -145,7 +245,8 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
           const part = s.trim();
           if (!part || part.startsWith('@')) return part;
           const selector = part.replace(/\b(html|body)\b/g, `#${exportContainerId}`);
-          return selector === `#${exportContainerId}` ? selector : `#${exportContainerId} ${selector}`;
+          if (selector.startsWith(`#${exportContainerId}`)) return selector;
+          return `#${exportContainerId} ${selector}`;
         })
         .join(', ');
     });
@@ -159,21 +260,47 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
     styleTag.textContent = prefixedCss;
 
     try {
-      // 3. Final wait for parent
-      await document.fonts.ready;
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      // 3. Wait for fonts/images in the parent copy to be fully ready before capture
+      await waitForExportFonts(container, rawCss);
+      await waitForExportImages(container);
+      void container.offsetHeight;
+      try {
+        await withTimeout(document.fonts.ready as unknown as Promise<unknown>, 30000);
+      } catch {}
+      await withTimeout(
+        new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))) as unknown as Promise<unknown>,
+        1000,
+      );
 
-      // 4. Capture
-      const { toPng } = await import('dom-to-image-more');
-      const dataUrl = await toPng(container, {
-        width: 1123,
-        height: 794,
-        quality: 1,
-        bgcolor: '#ffffff',
-        pixelRatio: 2,
-        loadExternalStyleSheet: (href) => href.includes('fonts.googleapis.com'),
-        ignoreCSSRuleErrors: true,
-      });
+      // 4. Capture with canvas text rendering (reliable with loaded webfonts on
+      // mobile browsers); fall back to SVG foreignObject capture only on failure.
+      let dataUrl = '';
+      try {
+        const { default: html2canvas } = await import('html2canvas');
+        const canvas = await html2canvas(container, {
+          width: 1123,
+          height: 794,
+          scale: 2,
+          backgroundColor: '#ffffff',
+          logging: false,
+          useCORS: true,
+          allowTaint: false,
+        });
+        dataUrl = canvas.toDataURL('image/png');
+        if (!dataUrl || dataUrl.length < 1000) throw new Error('Empty capture');
+      } catch {
+        const { toPng } = await import('dom-to-image-more');
+        dataUrl = await toPng(container, {
+          width: 1123,
+          height: 794,
+          quality: 1,
+          bgcolor: '#ffffff',
+          pixelRatio: 2,
+          ensureShown: true,
+          loadExternalStyleSheet: (href) => exportFontHrefs.has(href),
+          ignoreCSSRuleErrors: true,
+        });
+      }
 
       return { dataUrl, width: 1123, height: 794 };
     } finally {
