@@ -41,6 +41,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const html = body?.html != null ? sanitizeTemplateHtml(String(body.html)) : existing.html;
     const css = body?.css != null ? sanitizeTemplateCss(String(body.css)) : existing.css;
     const isDefault = body?.isDefault != null ? !!body.isDefault : existing.isDefault;
+    const isPublished = body?.isPublished != null ? !!body.isPublished : existing.isPublished;
 
     if (name.length < 2 || name.length > 80) {
       return NextResponse.json({ error: 'Template name must be 2–80 characters' }, { status: 400 });
@@ -67,7 +68,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const template = await prisma.certificateTemplate.update({
       where: { id },
-      data: { name, scope, html, css, isDefault },
+      data: { name, scope, html, css, isDefault, isPublished, publishedAt: isPublished ? (existing.publishedAt || new Date()) : null },
     });
 
     return NextResponse.json({ success: true, template });

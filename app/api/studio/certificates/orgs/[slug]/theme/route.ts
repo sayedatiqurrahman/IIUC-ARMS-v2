@@ -29,11 +29,27 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ slug
     if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
     if (org.createdBy !== email) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
 
-    const { theme } = await req.json();
-    if (!theme) return NextResponse.json({ error: 'theme required' }, { status: 400 });
+    const { theme, templateId, formEnabled } = await req.json();
 
-    const ok = await writeClubTheme(slug, theme);
-    return NextResponse.json({ success: ok });
+    // Selected HTML template design / public form toggle live on the org row.
+    if (templateId !== undefined || formEnabled !== undefined) {
+      await prisma.studioOrganization.update({
+        where: { slug },
+        data: {
+          ...(templateId !== undefined ? { templateId: templateId || null } : {}),
+          ...(formEnabled !== undefined ? { formEnabled: !!formEnabled } : {}),
+        },
+      });
+    }
+
+    if (theme) {
+      const ok = await writeClubTheme(slug, theme);
+      return NextResponse.json({ success: ok });
+    }
+    if (templateId === undefined && formEnabled === undefined) {
+      return NextResponse.json({ error: 'theme required' }, { status: 400 });
+    }
+    return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json({ error: 'Failed to save theme' }, { status: 500 });
   }

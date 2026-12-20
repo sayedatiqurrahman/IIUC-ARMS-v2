@@ -10,9 +10,13 @@ import {
   EXAMPLE_TEMPLATE_HTML,
   buildExampleTemplateFile,
   buildTemplateFile,
+  buildVisualTemplate,
   parseTemplateFile,
+  parseVisualTheme,
   templateFileName,
 } from '@/lib/cert-template';
+import CertDesignPanel from '@/components/studio/CertDesignPanel';
+import { CertTheme, DEFAULT_THEME, THEME_PRESETS } from '@/lib/cert-theme';
 import TemplateCertificate from '@/components/certificates/TemplateCertificate';
 import GoogleFontSelect from '@/components/studio/GoogleFontSelect';
 import { downscaleImage } from '@/lib/image-upload';
@@ -38,6 +42,7 @@ interface Template {
   html: string;
   css: string;
   isDefault: boolean;
+  isPublished?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -55,11 +60,17 @@ export default function CertificateTemplatesPage() {
   const [html, setHtml] = useState(EXAMPLE_TEMPLATE_HTML);
   const [css, setCss] = useState(EXAMPLE_TEMPLATE_CSS);
   const [isDefault, setIsDefault] = useState(false);
+  const [isPublished, setIsPublished] = useState(false);
   const [singleFile, setSingleFile] = useState(false);
   const [fileContent, setFileContent] = useState('');
   const [clubs, setClubs] = useState<any[]>([]);
   const [previewClubSlug, setPreviewClubSlug] = useState('');
   const [customLogo, setCustomLogo] = useState('');
+  const [customIssuerName, setCustomIssuerName] = useState('');
+  const [showUniLogo, setShowUniLogo] = useState(true);
+  const [extraLogos, setExtraLogos] = useState<string[]>([]);
+  const [visual, setVisual] = useState(false);
+  const [visualTheme, setVisualTheme] = useState<CertTheme>(DEFAULT_THEME);
   const [nameFont, setNameFont] = useState('Dynalight');
 
   useEffect(() => {
@@ -95,10 +106,12 @@ export default function CertificateTemplatesPage() {
     post: 'Founder & Lead',
     eventName: 'Open Source Contribution',
     servicePeriod: 'Jan 2024 – Nov 2026',
-    organization: selectedClub?.name || 'IIUC-ARMS',
+    organization: customIssuerName.trim() || selectedClub?.name || 'IIUC-ARMS',
     organizationLogo: customLogo || selectedClub?.logoUrl || '/arms-logo-icon.png',
+    organizationLogos: extraLogos,
+    universityLogo: showUniLogo ? '/iiuc-logo.png' : '',
     nameFont: nameFont || 'Dynalight',
-    issuedBy: selectedClub?.name || 'IIUC-ARMS',
+    issuedBy: customIssuerName.trim() || selectedClub?.name || 'IIUC-ARMS',
     issuedAt: new Date().toISOString(),
     githubLogin: 'sayedatiqurrahman',
     githubUrl: 'https://github.com/sayedatiqurrahman',
@@ -108,8 +121,8 @@ export default function CertificateTemplatesPage() {
       firstContribution: '2024-01-15',
       lastContribution: '2026-11-01',
     },
-    signatories: [{ name: 'Sayed Atiqur Rahman', title: 'Founder', designation: selectedClub?.name || 'IIUC-ARMS' }],
-  }), [selectedClub, customLogo, nameFont]);
+    signatories: [{ name: 'Sayed Atiqur Rahman', title: 'Founder', designation: customIssuerName.trim() || selectedClub?.name || 'IIUC-ARMS' }],
+  }), [selectedClub, customLogo, customIssuerName, extraLogos, showUniLogo, nameFont]);
 
   async function handlePreviewLogo(file?: File | null) {
     if (!file) return;
@@ -121,13 +134,42 @@ export default function CertificateTemplatesPage() {
     }
   }
 
+  async function handleExtraLogos(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    try {
+      const urls: string[] = [];
+      for (const f of Array.from(files)) urls.push(await downscaleImage(f, 512, 512));
+      setExtraLogos(prev => [...prev, ...urls].slice(0, 8));
+    } catch {
+      alert('Could not read one of those logo images.');
+    }
+  }
+
+  function resetPreviewCustoms() {
+    setPreviewClubSlug('');
+    setCustomLogo('');
+    setCustomIssuerName('');
+    setShowUniLogo(true);
+    setExtraLogos([]);
+    setVisual(false);
+    setVisualTheme(DEFAULT_THEME);
+    setNameFont('Dynalight');
+  }
+
   const parsedFile = useMemo(() => {
     if (!singleFile || !fileContent.trim()) return null;
     return parseTemplateFile(fileContent);
   }, [singleFile, fileContent]);
 
-  const effectiveHtml = parsedFile ? parsedFile.html : html;
-  const effectiveCss = parsedFile ? parsedFile.css : css;
+  const visualTpl = useMemo(() => buildVisualTemplate(visualTheme), [visualTheme]);
+
+  // Font chosen in the visual editor auto-connects to the {{nameFont}} token.
+  useEffect(() => {
+    const f = (visualTheme.design as any)?.fonts?.nameScriptFont;
+    if (visual && f) setNameFont(f);
+  }, [visualTheme, visual]);
+  const effectiveHtml = visual ? visualTpl.html : parsedFile ? parsedFile.html : html;
+  const effectiveCss = visual ? visualTpl.css : parsedFile ? parsedFile.css : css;
 
   function openCreate() {
     setEditing(null);
@@ -138,9 +180,8 @@ export default function CertificateTemplatesPage() {
     setSingleFile(true);
     setFileContent(buildExampleTemplateFile());
     setIsDefault(false);
-    setPreviewClubSlug('');
-    setCustomLogo('');
-    setNameFont('Dynalight');
+    setIsPublished(false);
+    resetPreviewCustoms();
     setCreating(true);
   }
 
@@ -154,9 +195,8 @@ export default function CertificateTemplatesPage() {
     setSingleFile(true);
     setFileContent(buildTemplateFile({ name: themeName, html: CONTRIBUTOR_TEMPLATE_HTML, css: CONTRIBUTOR_TEMPLATE_CSS }));
     setIsDefault(false);
-    setPreviewClubSlug('');
-    setCustomLogo('');
-    setNameFont('Dynalight');
+    setIsPublished(false);
+    resetPreviewCustoms();
     setCreating(true);
   }
 
@@ -170,9 +210,37 @@ export default function CertificateTemplatesPage() {
     setSingleFile(false);
     setFileContent('');
     setIsDefault(!!t.isDefault);
-    setPreviewClubSlug('');
-    setCustomLogo('');
-    setNameFont('Dynalight');
+    setIsPublished(!!t.isPublished);
+    resetPreviewCustoms();
+    // Designs created in the visual editor carry their theme settings inside
+    // the HTML, so they reopen in the visual designer exactly as left —
+    // including publicly published ones.
+    const vt = parseVisualTheme(t.html);
+    if (vt) setVisualTheme({ ...DEFAULT_THEME, ...(vt as any) });
+  }
+
+  function openVisualEdit(t: Template) {
+    openEdit(t);
+    setVisual(true);
+  }
+
+  function startBlankVisualTheme() {
+    setVisualTheme(prev => ({
+      ...prev,
+      design: {
+        ...(prev.design || {}),
+        text: {
+          mainTitle: 'CERTIFICATE',
+          subtitle: '',
+          intro: 'Proudly presented to',
+          closing: '',
+          appreciation: '',
+          institutionName: 'INTERNATIONAL ISLAMIC UNIVERSITY CHITTAGONG',
+          tagline: '',
+        },
+      },
+    }));
+    setVisual(true);
   }
 
   function setMode(next: boolean) {
@@ -239,15 +307,15 @@ export default function CertificateTemplatesPage() {
   }
 
   async function handleSave() {
-    const parsed = singleFile ? parseTemplateFile(fileContent) : null;
-    const saveHtml = parsed ? parsed.html : html;
-    const saveCss = parsed ? parsed.css : css;
+    const parsed = !visual && singleFile ? parseTemplateFile(fileContent) : null;
+    const saveHtml = visual ? visualTpl.html : parsed ? parsed.html : html;
+    const saveCss = visual ? visualTpl.css : parsed ? parsed.css : css;
     if (!saveHtml.trim()) {
       alert('The theme has no certificate markup.');
       return;
     }
     const finalName = name.trim() || parsed?.name?.trim() || 'Untitled Certificate';
-    const payload: any = { name: finalName, scope, html: saveHtml, css: saveCss, isDefault };
+    const payload: any = { name: finalName, scope, html: saveHtml, css: saveCss, isDefault, isPublished };
     setSaving(true);
     try {
       const res = await fetch(editing ? `/api/certificates/templates/${editing.id}` : '/api/certificates/templates', {
@@ -277,6 +345,21 @@ export default function CertificateTemplatesPage() {
     const data = await res.json();
     if (res.ok && data.success) {
       setTemplates(prev => prev.map(x => ({ ...x, isDefault: x.id === t.id })));
+    }
+  }
+
+  async function handlePublishToggle(t: Template) {
+    const next = !t.isPublished;
+    const res = await fetch(`/api/certificates/templates/${t.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isPublished: next }),
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      setTemplates(prev => prev.map(x => (x.id === t.id ? data.template : x)));
+    } else {
+      alert(data.error || 'Failed to update publishing');
     }
   }
 
@@ -361,14 +444,21 @@ export default function CertificateTemplatesPage() {
                   <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                     <span className="text-[0.6rem] px-2 py-0.5 rounded-full bg-dark-bg3 text-dark-text2 font-semibold uppercase">{t.scope}</span>
                     {t.isDefault && <span className="text-[0.6rem] px-2 py-0.5 rounded-full bg-qsis/15 text-qsis font-bold">DEFAULT</span>}
+                    {t.isPublished ? <span className="text-[0.6rem] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-bold"><i className="fas fa-globe mr-1"></i>PUBLIC</span> : <span className="text-[0.6rem] px-2 py-0.5 rounded-full bg-dark-bg3 text-dark-text3 font-semibold">PRIVATE</span>}
                   </div>
                 </div>
                 <div className="flex items-center gap-1 flex-shrink-0">
+                  <button onClick={() => handlePublishToggle(t)} title={t.isPublished ? 'Unpublish (make private)' : 'Publish publicly so other clubs/orgs can use it'} className={`w-7 h-7 rounded-lg flex items-center justify-center transition-all ${t.isPublished ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30' : 'bg-dark-bg3 text-dark-text2 hover:text-emerald-400 hover:bg-emerald-500/10'}`}>
+                    <i className={`fas ${t.isPublished ? 'fa-globe' : 'fa-lock-open'} text-[0.6rem]`}></i>
+                  </button>
                   <button onClick={() => handleDefault(t)} title="Set as default" className="w-7 h-7 rounded-lg bg-dark-bg3 flex items-center justify-center text-dark-text2 hover:text-qsis hover:bg-qsis/10 transition-all">
                     <i className="fas fa-star text-[0.6rem]"></i>
                   </button>
                   <button onClick={() => downloadCurrent(t)} title="Download single-file HTML" className="w-7 h-7 rounded-lg bg-dark-bg3 flex items-center justify-center text-dark-text2 hover:text-qsis hover:bg-qsis/10 transition-all">
                     <i className="fas fa-download text-[0.6rem]"></i>
+                  </button>
+                  <button onClick={() => openVisualEdit(t)} title="Edit in Canva-style visual designer (published HTML designs included)" className="w-7 h-7 rounded-lg bg-dark-bg3 flex items-center justify-center text-dark-text2 hover:text-qsis hover:bg-qsis/10 transition-all">
+                    <i className="fas fa-pencil-ruler text-[0.6rem]"></i>
                   </button>
                   <button onClick={() => openEdit(t)} title="Edit current" className="w-7 h-7 rounded-lg bg-dark-bg3 flex items-center justify-center text-dark-text2 hover:text-qsis hover:bg-qsis/10 transition-all">
                     <i className="fas fa-pen text-[0.6rem]"></i>
@@ -490,24 +580,78 @@ export default function CertificateTemplatesPage() {
                   <p className="text-[0.6rem] text-dark-text3 mt-1.5">
                     Club name and logo load from the club page. Upload a custom logo to preview a different issuer.
                   </p>
+                  <div className="mt-3">
+                    <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Custom issuer name (non-club issuers, e.g. a batch)</label>
+                    <input type="text" value={customIssuerName} onChange={e => setCustomIssuerName(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-[0.75rem] outline-none focus:border-qsis"
+                      placeholder="e.g. CSE Batch 2024 · Ramadan Grand Iftar" />
+                    <label className="flex items-center gap-2 text-[0.72rem] text-dark-text2 mt-2 cursor-pointer">
+                      <input type="checkbox" checked={showUniLogo} onChange={e => setShowUniLogo(e.target.checked)} className="accent-qsis" />
+                      <span>Include university (IIUC) logo — {'{{universityLogo}}'} (on by default)</span>
+                    </label>
+                  </div>
+                  <div className="mt-3">
+                    <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Multi-club logos (shown serially in a bordered strip via {'{{organizationLogosHtml}}'})</label>
+                    <label className="inline-flex px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer">
+                      <i className="fas fa-images mr-1"></i>Add logos
+                      <input type="file" accept="image/png,image/jpeg,image/webp" multiple className="hidden"
+                        onChange={e => { handleExtraLogos(e.target.files); e.currentTarget.value = ''; }} />
+                    </label>
+                    {extraLogos.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {extraLogos.map((u, idx) => (
+                          <span key={idx} className="relative w-9 h-9 rounded-lg border border-dark-border bg-white overflow-hidden inline-flex">
+                            <img src={u} alt="" className="max-w-full max-h-full object-contain p-0.5 m-auto" />
+                            <button type="button" onClick={() => setExtraLogos(prev => prev.filter((_, j) => j !== idx))}
+                              className="absolute -top-0 -right-0 w-4 h-4 bg-red-500 text-white text-[0.5rem] flex items-center justify-center rounded-bl cursor-pointer border-none">
+                              <i className="fas fa-times"></i>
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1 rounded-lg border border-dark-border bg-dark-bg p-1">
                   <button
                     type="button"
-                    onClick={() => setMode(false)}
-                    className={`flex-1 rounded-md px-2 py-1.5 text-[0.68rem] font-semibold transition cursor-pointer border-none ${!singleFile ? 'bg-qsis text-white' : 'bg-transparent text-dark-text2 hover:text-dark-text'}`}
+                    onClick={() => { setVisual(false); setMode(false); }}
+                    className={`flex-1 rounded-md px-2 py-1.5 text-[0.68rem] font-semibold transition cursor-pointer border-none ${!visual && !singleFile ? 'bg-qsis text-white' : 'bg-transparent text-dark-text2 hover:text-dark-text'}`}
                   >
                     <i className="fas fa-code mr-1"></i>HTML + CSS
                   </button>
                   <button
                     type="button"
-                    onClick={() => setMode(true)}
-                    className={`flex-1 rounded-md px-2 py-1.5 text-[0.68rem] font-semibold transition cursor-pointer border-none ${singleFile ? 'bg-qsis text-white' : 'bg-transparent text-dark-text2 hover:text-dark-text'}`}
+                    onClick={() => { setVisual(false); setMode(true); }}
+                    className={`flex-1 rounded-md px-2 py-1.5 text-[0.68rem] font-semibold transition cursor-pointer border-none ${!visual && singleFile ? 'bg-qsis text-white' : 'bg-transparent text-dark-text2 hover:text-dark-text'}`}
                   >
                     <i className="fas fa-file-code mr-1"></i>Single .html file
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisual(true)}
+                    className={`flex-1 rounded-md px-2 py-1.5 text-[0.68rem] font-semibold transition cursor-pointer border-none ${visual ? 'bg-qsis text-white' : 'bg-transparent text-dark-text2 hover:text-dark-text'}`}
+                  >
+                    <i className="fas fa-pencil-ruler mr-1"></i>Visual Designer
+                  </button>
                 </div>
-                {singleFile ? (
+                {visual ? (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Start from a preset theme</label>
+                      <select value={visualTheme.name} onChange={e => { const t = THEME_PRESETS.find(x => x.name === e.target.value); if (t) setVisualTheme(t); }}
+                        className="w-full px-2.5 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-[0.75rem] outline-none focus:border-qsis">
+                        {THEME_PRESETS.map(t => <option key={t.name} value={t.name}>{t.displayName}</option>)}
+                      </select>
+                    </div>
+                    <button type="button" onClick={startBlankVisualTheme}
+                      className="w-full rounded-lg border border-dashed border-qsis/40 bg-qsis/5 px-3 py-2 text-[0.72rem] font-semibold text-qsis hover:bg-qsis/10 transition cursor-pointer">
+                      <i className="fas fa-file-circle-plus mr-1"></i>Start from a blank theme (QR + signatories + name/event/university placeholders pre-wired)
+                    </button>
+                    <CertDesignPanel theme={visualTheme} onChange={setVisualTheme} />
+                    <p className="text-[0.62rem] text-dark-text3">Canva-style free-hand editing: colors, titles, fonts, logos and signature style. Every placeholder ({'{{memberName}}'}, {'{{eventName}}'}, {'{{certificateId}}'}, {'{{signatoriesHtml}}'}, {'{{qrCode}}'}, issue dates, GitHub stats…) is auto-wired into the layout — empty ones hide themselves. The font you pick here auto-connects to {'{{nameFont}}'}. Saving generates a normal HTML template (with its visual settings embedded) that you can fine-tune in HTML + CSS mode, publish, and later reopen right here in the visual designer — published designs included.</p>
+                  </div>
+                ) : singleFile ? (
                   <div>
                     <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">
                       Complete HTML file (includes internal {'<style>'} CSS)
@@ -556,6 +700,10 @@ export default function CertificateTemplatesPage() {
                 <label className="flex items-center gap-2 text-[0.75rem] text-dark-text2">
                   <input type="checkbox" checked={isDefault} onChange={e => setIsDefault(e.target.checked)} className="accent-qsis" />
                   Set as default for this scope
+                </label>
+                <label className="flex items-center gap-2 text-[0.75rem] text-dark-text2">
+                  <input type="checkbox" checked={isPublished} onChange={e => setIsPublished(e.target.checked)} className="accent-emerald-500" />
+                  <span><i className="fas fa-globe text-emerald-400 mr-1"></i>Publish publicly — any club/org can browse &amp; use this design</span>
                 </label>
               </div>
               <div className="rounded-2xl border border-dark-border bg-white p-3 overflow-hidden">

@@ -23,6 +23,8 @@ export const CERT_TEMPLATE_ATTRIBUTES: CertTemplateAttribute[] = [
   { key: 'servicePeriod', label: 'Service period', group: 'certificate', sample: 'Jan 2025 – Dec 2025', description: 'Period of service or contribution.' },
   { key: 'organization', label: 'Organization / club', group: 'organization', sample: 'IIUC Computer Club', description: 'Issuing organization/club name. Contributor certificates use "IIUC-ARMS".' },
   { key: 'organizationLogo', label: 'Organization logo URL', group: 'organization', sample: '/arms-logo.png', description: 'Logo URL of the issuing organization. Contributor certificates default to /arms-logo.png (the IIUC-ARMS application logo); university seals use /iiuc-logo.png.' },
+  { key: 'universityLogo', label: 'University logo URL', group: 'organization', sample: '/iiuc-logo.png', description: 'University (IIUC) seal, shown by default (empty when the university logo is disabled). Use alongside {{organizationLogo}} for the classic two-logo header.' },
+  { key: 'organizationLogosHtml', label: 'Logo strip (HTML)', group: 'organization', sample: '<span class="cert-logos-strip">...</span>', description: 'Bordered strip with every issuing club/org logo in a row (multi-club events like Ramadan), followed by the university logo when enabled. Place it in the header instead of a single logo.' },
   { key: 'issuedBy', label: 'Issued by', group: 'organization', sample: 'IIUC-ARMS', description: 'Name/email of the issuer.' },
   { key: 'issuedAt', label: 'Issue date', group: 'certificate', sample: '2026-11-08', description: 'Issue date in YYYY-MM-DD format.' },
   { key: 'issuedAtLong', label: 'Issue date (long)', group: 'certificate', sample: 'November 8, 2026', description: 'Issue date in long human-readable format.' },
@@ -144,6 +146,22 @@ export interface TemplateValuesOptions {
   founderName?: string;
 }
 
+// Bordered strip of issuing logos (multi-club events) + university seal.
+export function buildLogoStripHtml(cert: any): string {
+  const logos: string[] = [];
+  const push = (u: any) => {
+    const s = String(u || '').trim();
+    if (s && !logos.includes(s)) logos.push(s);
+  };
+  if (Array.isArray(cert?.organizationLogos)) cert.organizationLogos.forEach(push);
+  push(cert?.organizationLogo);
+  const uni = cert?.universityLogo !== undefined && cert?.universityLogo !== null ? cert.universityLogo : '/iiuc-logo.png';
+  push(uni);
+  if (logos.length === 0) return '';
+  const chip = (u: string) => `<img class="cert-logo-chip" src="${escapeHtml(u)}" alt="" style="height:46px;width:46px;object-fit:contain;border:1px solid rgba(0,0,0,0.18);border-radius:10px;padding:4px;background:#ffffff;" />`;
+  return `<span class="cert-logos-strip" style="display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap;">${logos.map(chip).join('')}</span>`;
+}
+
 export function buildTemplateValues(cert: any, opts: TemplateValuesOptions = {}): Record<string, string> {
   const c = cert?.contributionData || null;
   const siteUrl = opts.siteUrl || 'https://arms.iiuc.net';
@@ -161,6 +179,8 @@ export function buildTemplateValues(cert: any, opts: TemplateValuesOptions = {})
     servicePeriod: escapeHtml(cert?.servicePeriod || ''),
     organization: escapeHtml(cert?.organization || 'IIUC-ARMS'),
     organizationLogo: escapeHtml(cert?.organizationLogo || ''),
+    universityLogo: escapeHtml(cert?.universityLogo !== undefined && cert?.universityLogo !== null ? cert.universityLogo : '/iiuc-logo.png'),
+    organizationLogosHtml: buildLogoStripHtml(cert),
     issuedBy: escapeHtml(cert?.issuedBy || ''),
     issuedAt: escapeHtml(formatDate(cert?.issuedAt)),
     issuedAtLong: escapeHtml(formatDate(cert?.issuedAt, true)),
@@ -365,7 +385,7 @@ export const CONTRIBUTOR_TEMPLATE_HTML = `<div class="cc-cert">
       <div class="cc-foot-right">
         <div class="cc-presented">
           <img src="/pl-logo.png" alt="Programming Light" />
-          <span>Presented by <strong>Programming Light</strong></span>
+          <span>Presented by <strong><a href="https://www.linkedin.com/company/iiucarms/" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none;">Programming Light</a></strong> &middot; IIUC-ARMS</span>
         </div>
         <div class="cc-qr-box">
           {{qrCode}}
@@ -728,4 +748,129 @@ export function parseTemplateFile(content: string): ParsedTemplateFile {
     css: styles.join('\n').trim(),
     name: (titleMatch?.[1] || '').trim(),
   };
+}
+
+// ─── Visual (Canva-style) designer → HTML template ──────────────────────────
+// Turns a CertTheme (preset colors + CertDesignPanel settings) into a normal
+// HTML/CSS certificate template so visual and code designs share one system.
+
+export interface VisualTemplateTheme {
+  colors: { background: [number, number, number]; primary: [number, number, number]; secondary: [number, number, number]; text: [number, number, number]; muted: [number, number, number]; border: [number, number, number] };
+  design?: any;
+}
+
+// The visual theme is embedded in the generated HTML as a comment so a
+// published visual design can be re-opened and edited in the visual designer
+// later (HTML designs without the marker start the visual editor from a preset).
+export function serializeVisualTheme(theme: VisualTemplateTheme): string {
+  try {
+    return `<!--visual-theme:${encodeURIComponent(JSON.stringify(theme))}-->`;
+  } catch {
+    return '';
+  }
+}
+
+export function parseVisualTheme(html: string): VisualTemplateTheme | null {
+  const m = String(html || '').match(/<!--visual-theme:([\s\S]*?)-->/);
+  if (!m) return null;
+  try {
+    const parsed = JSON.parse(decodeURIComponent(m[1]));
+    if (!parsed?.colors?.primary) return null;
+    return parsed as VisualTemplateTheme;
+  } catch {
+    return null;
+  }
+}
+
+export function buildVisualTemplate(theme: VisualTemplateTheme & { name?: string }): { html: string; css: string } {
+  const rgb = (c: [number, number, number]) => `rgb(${c.join(',')})`;
+  const d = theme.design || {};
+  const text = d.text || {};
+  const fonts = d.fonts || {};
+  const primary = rgb(theme.colors.primary);
+  const secondary = rgb(theme.colors.secondary);
+  const bg = rgb(theme.colors.background);
+  const fg = rgb(theme.colors.text);
+  const muted = rgb(theme.colors.muted);
+  const nameFont = fonts.nameScriptFont || 'Dynalight';
+  const esc = (s: string) => String(s || '').replace(/</g, '&lt;');
+  const marker = serializeVisualTheme(theme);
+
+  // Every placeholder (club/studio + contributor) is wired into the blank
+  // visual layout; value-less tokens render empty and hide themselves.
+  const html = `
+${marker}
+<div class="vcert">
+  <div class="vcert-logos">{{organizationLogosHtml}}</div>
+  <div class="vcert-org">{{organization}}</div>
+  <div class="vcert-bismillah">${esc(text.bismillahText || '')}</div>
+  <h1 class="vcert-title">${esc(text.mainTitle || 'CERTIFICATE')}</h1>
+  <div class="vcert-subtitle">${esc(text.subtitle || 'OF ACHIEVEMENT')}</div>
+  <div class="vcert-rule"></div>
+  <p class="vcert-intro">${esc(text.intro || 'Proudly presented to')}</p>
+  <div class="vcert-name">{{memberName}}</div>
+  <p class="vcert-meta"><span class="vtok" data-label="">{{universityId}}</span> &middot; <span class="vtok" data-label="">{{department}}</span><span class="vtok" data-label=" · ">{{session}}</span></p>
+  <p class="vcert-event"><span class="vtok" data-label="">{{eventName}}</span><span class="vtok" data-label=" — ">{{post}}</span><span class="vtok" data-label=" — ">{{role}}</span></p>
+  <p class="vcert-service"><span class="vtok" data-label="Service period: ">{{servicePeriod}}</span></p>
+  <div class="vcert-contrib">
+    <img class="vcert-avatar" src="{{avatarUrl}}" alt="" />
+    <span class="vstat"><span class="vtok" data-label="GitHub: ">{{githubLogin}}</span></span>
+    <a class="vcert-ghlink" href="{{githubUrl}}">GitHub profile</a>
+    <span class="vstat"><span class="vtok" data-label="Code commits: ">{{codeCommits}}</span></span>
+    <span class="vstat"><span class="vtok" data-label="Data commits: ">{{dataCommits}}</span></span>
+    <span class="vstat"><span class="vtok" data-label="Total commits: ">{{totalCommits}}</span></span>
+    <span class="vstat"><span class="vtok" data-label="Issues: ">{{issueContributions}}</span></span>
+    <span class="vstat"><span class="vtok" data-label="Designs: ">{{designContributions}}</span></span>
+    <span class="vstat"><span class="vtok" data-label="Pull requests: ">{{prCount}}</span></span>
+    <span class="vstat"><span class="vtok" data-label="Total score: ">{{totalContributions}}</span></span>
+    <span class="vstat"><span class="vtok" data-label="Contributions: ">{{contributionSummary}}</span></span>
+    <span class="vstat"><span class="vtok" data-label="Since: ">{{firstContribution}}</span></span>
+    <span class="vstat"><span class="vtok" data-label="Latest: ">{{lastContribution}}</span></span>
+    <div class="vcert-contrib-details">{{contributionDetails}}</div>
+  </div>
+  <p class="vcert-appreciation">${esc(text.appreciation || '')}</p>
+  <div class="vcert-rule"></div>
+  <p class="vcert-closing">${esc(text.closing || '')}</p>
+  <div class="vcert-foot">
+    <div class="vcert-sigs">{{signatoriesHtml}}</div>
+    <div class="vcert-qr">{{qrCode}}<span>Scan to verify</span></div>
+  </div>
+  <div class="vcert-founder"><span class="vtok" data-label="">{{founderName}}</span><span class="vtok" data-label=" · ">{{founderTitle}}</span><span class="vtok" data-label=" · Issued by ">{{issuedBy}}</span></div>
+  <div class="vcert-id">Certificate ID: {{certificateId}} &middot; Issued {{issuedAt}} ({{issuedAtLong}}) &middot; Verified at <a href="{{verifyUrl}}">arms.iiuc.net</a> &middot; {{siteUrl}}</div>
+</div>`;
+
+  const css = `
+.vcert { width: 1123px; min-height: 794px; box-sizing: border-box; background: ${bg}; color: ${fg}; border: 3px solid ${primary}; outline: 1px solid ${secondary}; outline-offset: 6px; margin: 6px; padding: 44px 64px 28px; text-align: center; font-family: Inter, Arial, sans-serif; display: flex; flex-direction: column; align-items: center; }
+.vcert-logos { display: flex; justify-content: center; }
+.vcert-org { margin-top: 10px; font-size: 15px; font-weight: 800; letter-spacing: 2.5px; text-transform: uppercase; color: ${primary}; white-space: nowrap; }
+.vcert-bismillah { margin-top: 14px; font-size: 14px; color: ${muted}; white-space: nowrap; }
+.vcert-bismillah:empty, .vcert-closing:empty, .vcert-appreciation:empty, .vcert-service:empty { display: none; }
+.vcert-title { margin: 16px 0 0; font-family: Georgia, 'Times New Roman', serif; font-size: ${fonts.titleFontSize || 52}px; font-weight: 700; letter-spacing: ${fonts.titleLetterSpacing || 6}px; color: ${primary}; white-space: nowrap; }
+.vcert-subtitle { margin-top: 6px; font-size: ${fonts.subtitleFontSize || 15}px; font-weight: 700; letter-spacing: 7px; color: ${secondary}; white-space: nowrap; }
+.vcert-rule { width: 220px; height: 2px; background: ${secondary}; margin: 22px 0; }
+.vcert-intro { margin: 0; font-size: ${fonts.bodySize ? fonts.bodySize + 3 : 16}px; color: ${muted}; white-space: nowrap; }
+.vcert-name { margin-top: 10px; font-family: '{{nameFont}}', '${nameFont}', cursive; font-size: ${fonts.nameSize ? fonts.nameSize * 1.9 : 54}px; color: ${fg}; white-space: nowrap; }
+.vcert-meta, .vcert-event, .vcert-service { margin: 8px 0 0; font-size: 13px; color: ${muted}; white-space: nowrap; }
+.vcert-appreciation { margin: 14px 0 0; max-width: 760px; font-size: 13px; line-height: 1.7; color: ${muted}; }
+.vcert-closing { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 2.5px; color: ${primary}; white-space: nowrap; }
+.vcert-contrib { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center; align-items: center; font-size: 12px; color: ${muted}; }
+.vcert-contrib .vtok:empty { display: none; }
+.vtok::before { content: attr(data-label); }
+.vcert-contrib:has(> .vstat > .vtok:not(:empty)) { display: flex; }
+.vcert-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+.vcert-avatar[src=""], a.vcert-ghlink[href=""] { display: none; }
+.vcert-contrib-details:empty { display: none; }
+.vcert-foot { margin-top: auto; width: 100%; display: flex; justify-content: space-between; align-items: flex-end; }
+.vcert-sigs { display: flex; gap: 48px; }
+.vcert-qr { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 9px; color: ${muted}; }
+.vcert-qr img { width: 64px; height: 64px; }
+.vcert-founder { margin-top: 14px; font-size: 11px; color: ${muted}; white-space: nowrap; }
+.vcert-founder .vtok:empty { display: none; }
+.vcert-id { margin-top: 8px; font-size: 10px; color: ${muted}; white-space: nowrap; }
+.vcert-id a { color: ${primary}; text-decoration: none; }
+.sig { text-align: center; min-width: 170px; }
+.sig-name { font-weight: 700; font-size: 14px; white-space: nowrap; }
+.sig-title, .sig-designation { font-size: 10px; color: ${muted}; white-space: nowrap; }`;
+
+  return { html: html.trim(), css: css.trim() };
 }

@@ -431,10 +431,13 @@ model StudioOrganization {
   memberCount Int      @default(0)
   certCount   Int      @default(0)
   isActive    Boolean  @default(true)
+  templateId  String?                      // selected CertificateTemplate (HTML design)
+  formEnabled Boolean  @default(false)     // public certificate form-fillup open/closed
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   certificates StudioCertificate[]
+  events       StudioCertEvent[]
 
   @@index([slug])
   @@index([createdBy])
@@ -455,8 +458,10 @@ model StudioCertificate {
   templateId    String?                   // optional CertificateTemplate used for rendering
   issuedBy      String                    // email of issuer
   issuedAt      DateTime @default(now())
+  eventId       String?
 
   org           StudioOrganization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  event         StudioCertEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
 
   @@index([orgId])
   @@index([certificateId])
@@ -518,11 +523,60 @@ model CertificateTemplate {
   html      String
   css       String
   isDefault Boolean  @default(false)
+  isPublished Boolean @default(false)     // publicly browsable/usable by other orgs & clubs
+  publishedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([scope])
   @@index([ownerId])
+}
+
+// Events created inside a Certificate Studio organization. Certificates
+// (directly issued or via accepted form-fillups) are grouped under an event.
+model StudioCertEvent {
+  id          String   @id @default(cuid())
+  orgId       String
+  title       String
+  eventDate   String?
+  description String?
+  formEnabled Boolean  @default(false)
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  org          StudioOrganization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  certificates StudioCertificate[]
+
+  @@index([orgId])
+}
+
+// Public form-fillup submissions for club + studio certificates.
+// status: pending | issued | rejected. Approving issues a real certificate.
+model CertificateFormRequest {
+  id            String   @id @default(cuid())
+  kind          String                    // club | studio
+  clubSlug      String?
+  orgSlug       String?
+  eventId       String?                   // StudioCertEvent id (studio) / club event id (club)
+  eventName     String?
+  status        String   @default("pending")
+  memberName    String
+  universityId  String
+  department    String
+  session       String?
+  post          String?
+  servicePeriod String?
+  email         String?
+  certificateId String?                   // set once approved & issued
+  reviewedBy    String?
+  reviewedAt    DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([kind, clubSlug])
+  @@index([kind, orgSlug])
+  @@index([status])
 }
 
 // Gmail accounts connected via Google OAuth for sending mail through the Gmail

@@ -10,6 +10,7 @@ import CertDesignPanel from '@/components/studio/CertDesignPanel';
 import { generateSignatureDataURL, signatureTextFor } from '@/lib/signature-gen';
 import { normalizeUniversityId } from '@/lib/utils';
 import { parseSpreadsheetFile, mapCertificateRows, downloadCsvTemplate } from '@/lib/spreadsheet';
+import CertFormRequestsPanel from '@/components/clubs/CertFormRequestsPanel';
 
 interface CertRow {
   memberName: string;
@@ -575,6 +576,8 @@ export default function IssueCertView({ params }: { params: Promise<{ slug: stri
             {logoUploading ? <><i className="fas fa-spinner fa-spin mr-1"></i>Uploading...</> : <><i className="fas fa-upload mr-1"></i>{club?.logoUrl ? 'Replace logo' : 'Upload logo'}</>}
           </button>
         </div>
+
+        <CertFormRequestsPanel slug={slug} />
 
         {issued.length === 0 ? (
           <div className="space-y-4">

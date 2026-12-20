@@ -30,8 +30,8 @@ export async function GET(req: NextRequest) {
 
     let where: any = {};
     if (mine && email) where = { ownerId: email };
-    else if (!admin && email) where = { OR: [{ ownerId: email }, { scope: 'global' }] };
-    else if (!admin && !email) where = { scope: 'global' };
+    else if (!admin && email) where = { OR: [{ ownerId: email }, { scope: 'global' }, { isPublished: true }] };
+    else if (!admin && !email) where = { OR: [{ scope: 'global' }, { isPublished: true }] };
 
     const templates = await prisma.certificateTemplate.findMany({
       where,
@@ -63,6 +63,7 @@ export async function POST(req: NextRequest) {
     const html = sanitizeTemplateHtml(String(body?.html || ''));
     const css = sanitizeTemplateCss(String(body?.css || ''));
     const isDefault = !!body?.isDefault;
+    const isPublished = !!body?.isPublished;
 
     if (name.length < 2 || name.length > 80) {
       return NextResponse.json({ error: 'Template name must be 2–80 characters' }, { status: 400 });
@@ -86,7 +87,7 @@ export async function POST(req: NextRequest) {
     }
 
     const template = await prisma.certificateTemplate.create({
-      data: { name, scope, html, css, isDefault, ownerId: email },
+      data: { name, scope, html, css, isDefault, isPublished, publishedAt: isPublished ? new Date() : null, ownerId: email },
     });
 
     return NextResponse.json({ success: true, template });

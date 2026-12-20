@@ -1,5 +1,18 @@
 import QRCode from 'qrcode';
-import { CertTheme, DEFAULT_THEME, getRoleRecognition, CertSignatory, resolveDesign, resolveLogoPositions } from './cert-theme';
+import { CertTheme, DEFAULT_THEME, CertSignatory, resolveDesign, resolveLogoPositions } from './cert-theme';
+
+// Appreciation paragraph is fully theme-controlled: only the text typed in the
+// theme editor (design.text.appreciation) is printed — blank means hidden.
+// Supports simple {post} {clubName} {eventName} {memberName} placeholders.
+function appreciationTextFor(text: { appreciation?: string }, data: CertPDFData): string {
+  const custom = (text.appreciation || '').trim();
+  if (!custom) return '';
+  return custom
+    .replaceAll('{post}', data.post || '')
+    .replaceAll('{clubName}', data.clubName || '')
+    .replaceAll('{eventName}', data.eventName || '')
+    .replaceAll('{memberName}', data.memberName || '');
+}
 import { formatPersonName } from './name-format';
 
 export interface CertPDFData {
@@ -19,6 +32,7 @@ export interface CertPDFData {
   siteUrl?: string;
   signatories?: CertSignatory[];
   theme?: CertTheme;
+  templateId?: string;
   /** Overrides the generated body paragraphs (used by contributor certificates). */
   bodyLines?: string[];
 }
@@ -279,8 +293,8 @@ function drawHeader(p: any, t: CertTheme, data: CertPDFData): number {
   const top = CONTENT_TOP + 2.5;
   const centerW = CONTENT_W - 110;
 
-  const uniText = design.text.institutionName || 'INTERNATIONAL ISLAMIC UNIVERSITY CHITTAGONG';
-  const uniSize = drawCenteredText(p, uniText, 'serif', 'bold', 9.5, t.colors.primary, top + fontAscent(9.5), centerW, 6);
+  const uniText = (design.text.institutionName || '').trim();
+  const uniSize = uniText ? drawCenteredText(p, uniText, 'serif', 'bold', 9.5, t.colors.primary, top + fontAscent(9.5), centerW, 6) : 9.5;
 
   let base = top + fontAscent(uniSize);
   let size = uniSize;
@@ -311,9 +325,9 @@ function drawTitle(p: any, t: CertTheme, headerBottom: number) {
   // "CERTIFICATE" — large, letter-spaced, deep green.
   const titlePt = design.fonts.titleFontSize || 26;
   const titleBase = headerBottom + 4.5 + fontAscent(titlePt);
-  const titleText = design.text.mainTitle || 'CERTIFICATE';
+  const titleText = (design.text.mainTitle || '').trim();
   const titleMaxW = CONTENT_W - 90;
-  const titleSize = drawCenteredText(p, titleText, 'serif', 'bold', titlePt, primary, titleBase, titleMaxW, 16);
+  const titleSize = titleText ? drawCenteredText(p, titleText, 'serif', 'bold', titlePt, primary, titleBase, titleMaxW, 16) : titlePt;
 
   // Embellishment row under the title (a short rule + central diamond).
   const decoY = titleBase + fontDescent(titleSize) + 1.6;
@@ -328,10 +342,10 @@ function drawTitle(p: any, t: CertTheme, headerBottom: number) {
   // "OF ACHIEVEMENT" — letter-spaced, ink.
   const subPt = design.fonts.subtitleFontSize || 10;
   const subBase = decoY + 2.6 + fontAscent(subPt);
-  const subtitle = (design.text.subtitle || t.title?.subtitle || 'OF ACHIEVEMENT').toUpperCase();
+  const subtitle = (design.text.subtitle === '' ? '' : (design.text.subtitle || t.title?.subtitle || 'OF ACHIEVEMENT')).toUpperCase();
   setStyle(p, 'serif', 'bold', subPt, ink);
   p.setCharSpace(design.fonts.titleLetterSpacing != null ? design.fonts.titleLetterSpacing : 3.2);
-  p.text(subtitle, CX, subBase, { align: 'center' });
+  if (subtitle.trim()) p.text(subtitle, CX, subBase, { align: 'center' });
   p.setCharSpace(0);
 
   return subBase + fontDescent(subPt) + 0.4;
@@ -349,7 +363,7 @@ async function drawBody(p: any, t: CertTheme, data: CertPDFData, startY: number,
   const introBase = startY + 2;
   setStyle(p, 'serif', 'normal', design.fonts.bodySize || 9.5, textColor);
   p.setCharSpace(1.4);
-  p.text(design.text.intro || 'This is to certify that', CX, introBase, { align: 'center' });
+  if ((design.text.intro || '').trim()) p.text(design.text.intro as string, CX, introBase, { align: 'center' });
   p.setCharSpace(0);
   const introBottom = introBase + fontDescent(9.5);
 
@@ -393,8 +407,9 @@ async function drawBody(p: any, t: CertTheme, data: CertPDFData, startY: number,
   const bodyFirstBase = underlineY + 6.6;
 
   // ── Recognition / body paragraphs ──
-  const recognition = getRoleRecognition(data.post || '');
-  const recText = recognition ? `We sincerely appreciate your ${recognition}.` : '';
+  // No hard-coded appreciation text: only the theme's own appreciation line
+  // (blank in the editor = nothing printed here).
+  const recText = appreciationTextFor(design.text, data);
   const paragraphs: string[] = [];
 
   if (data.bodyLines && data.bodyLines.length > 0) {
@@ -468,9 +483,11 @@ async function drawBody(p: any, t: CertTheme, data: CertPDFData, startY: number,
 
 function drawClosing(p: any, t: CertTheme, y: number) {
   const design = resolveDesign(t.design);
+  const closing = (design.text.closing || '').trim();
+  if (!closing) return y; // blank in theme editor = hidden
   setStyle(p, 'sans', 'bold', 7.5, t.colors.secondary);
   p.setCharSpace(1.2);
-  p.text(design.text.closing || 'THANK YOU FOR YOUR VALUABLE CONTRIBUTION', CX, y, { align: 'center' });
+  p.text(closing, CX, y, { align: 'center' });
   p.setCharSpace(0);
   return y + 8.5;
 }
@@ -991,7 +1008,10 @@ async function renderCertificateCanvas(data: CertPDFData): Promise<string> {
   };
 
   let baseMm = topHmm + fontAscent(9.5);
-  let sizePt = centerLine(d.text.institutionName || 'INTERNATIONAL ISLAMIC UNIVERSITY CHITTAGONG', 9.5, rgb(t.colors.primary), 'bold', 'Times New Roman', false, baseMm, 6);
+  let sizePt = 9.5;
+  if ((d.text.institutionName || '').trim()) {
+    sizePt = centerLine(d.text.institutionName as string, 9.5, rgb(t.colors.primary), 'bold', 'Times New Roman', false, baseMm, 6);
+  }
   if (data.department) {
     baseMm += linePitch(sizePt, 7.5);
     sizePt = centerLine(`Department of ${data.department}`, 7.5, rgb(t.colors.text), 'bold', 'Times New Roman', false, baseMm, 5.5);
@@ -1006,7 +1026,7 @@ async function renderCertificateCanvas(data: CertPDFData): Promise<string> {
   // ---- Title: CERTIFICATE + OF ACHIEVEMENT ----
   const line2d = (x0: number, y0: number, x1: number, y1: number) => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  const titleText = d.text.mainTitle || 'CERTIFICATE';
+  const titleText = (d.text.mainTitle || '').trim();
   const titlePt = d.fonts.titleFontSize || 26;
   const titleBaseMm = headerBottomMm + 4.5 + fontAscent(titlePt);
   let tsize = titlePt * PT_MM * EXPORT_PX_PER_MM;
@@ -1017,7 +1037,7 @@ async function renderCertificateCanvas(data: CertPDFData): Promise<string> {
   }
   const titleUsedPt = tsize / (PT_MM * EXPORT_PX_PER_MM);
   ctx.fillStyle = rgb(t.colors.primary);
-  ctx.fillText(titleText, C.cx, mmPx(titleBaseMm));
+  if (titleText) ctx.fillText(titleText, C.cx, mmPx(titleBaseMm));
 
   // Embellishment row (short rule + central diamond).
   const decoY = mmPx(titleBaseMm + fontDescent(titleUsedPt) + 1.6);
@@ -1031,7 +1051,7 @@ async function renderCertificateCanvas(data: CertPDFData): Promise<string> {
   // Subtitle, letter-spaced, ink.
   const subPt = d.fonts.subtitleFontSize || 10;
   const subBaseMm = titleBaseMm + fontDescent(titleUsedPt) + 1.6 + 2.6 + fontAscent(subPt);
-  const subtitle = (d.text.subtitle || t.title?.subtitle || 'OF ACHIEVEMENT').toUpperCase();
+  const subtitle = (d.text.subtitle === '' ? '' : (d.text.subtitle || t.title?.subtitle || 'OF ACHIEVEMENT')).toUpperCase();
   const subPx = subPt * PT_MM * EXPORT_PX_PER_MM;
   ctx.font = font('Times New Roman', 'bold', subPx);
   ctx.fillStyle = `rgb(23,23,23)`;
@@ -1048,8 +1068,8 @@ async function renderCertificateCanvas(data: CertPDFData): Promise<string> {
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.font = font('Times New Roman', 'normal', (d.fonts.bodySize || 9.5) * PT_MM * EXPORT_PX_PER_MM);
   ctx.fillStyle = rgb(t.colors.text);
-  const intro = d.text.intro || 'This is to certify that';
-  ctx.save(); ctx.letterSpacing = '1.4px'; ctx.fillText(intro, C.cx, mmPx(introBaseMm)); ctx.restore();
+  const intro = (d.text.intro || '').trim();
+  if (intro) { ctx.save(); ctx.letterSpacing = '1.4px'; ctx.fillText(intro, C.cx, mmPx(introBaseMm)); ctx.restore(); }
   const introBottomMm = introBaseMm + fontDescent(9.5);
 
   // recipient name — script font with serif fallback; rendered once by the shared
@@ -1098,7 +1118,7 @@ async function renderCertificateCanvas(data: CertPDFData): Promise<string> {
     else if (data.clubName) paragraphs.push(`for your sincere service and active contribution as a member of ${data.clubName}, throughout ${data.servicePeriod || data.session || 'your tenure'}.`);
     else paragraphs.push('for your sincere service, dedication, and invaluable contribution to our organization.');
   }
-  const recText = getRoleRecognition(data.post || '') ? `We sincerely appreciate your ${getRoleRecognition(data.post || '')}.` : '';
+  const recText = appreciationTextFor(d.text, data);
 
   const maxWmm = SEAL_BODY_W;
   const wrapTexLimit = (text: string, sizePt2: number, maxW: number, maxLines: number): string[] => {
@@ -1181,11 +1201,14 @@ async function renderCertificateCanvas(data: CertPDFData): Promise<string> {
     }
   }
 
-  // closing — always drawn, clamped above the signature / footer area
+  // closing — drawn only when the theme defines it (blank = hidden),
+  // clamped above the signature / footer area
   const closBaseMm = Math.min(yMm + 2.5, closingMaxMm);
-  const closingSizePx = 7.5 * PT_MM * EXPORT_PX_PER_MM;
-  ctx.font = font('Helvetica', 'bold', closingSizePx); ctx.fillStyle = rgb(t.colors.secondary);
-  ctx.fillText(d.text.closing || 'THANK YOU FOR YOUR VALUABLE CONTRIBUTION', C.cx, mmPx(closBaseMm));
+  if ((d.text.closing || '').trim()) {
+    const closingSizePx = 7.5 * PT_MM * EXPORT_PX_PER_MM;
+    ctx.font = font('Helvetica', 'bold', closingSizePx); ctx.fillStyle = rgb(t.colors.secondary);
+    ctx.fillText(d.text.closing as string, C.cx, mmPx(closBaseMm));
+  }
 
   // ---- Footer band ----
   const bandTopPx = mmPx(footerBandTop(qrOn));

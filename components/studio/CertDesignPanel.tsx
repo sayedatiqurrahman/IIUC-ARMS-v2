@@ -54,6 +54,8 @@ export default function CertDesignPanel({ theme, onChange }: Props) {
               {input('Subtitle', design.text.subtitle, v => set({ text: { subtitle: v } }), 'OF APPRECIATION')}
               {input('Intro', design.text.intro, v => set({ text: { intro: v } }), 'This is to certify that')}
               {input('Closing', design.text.closing, v => set({ text: { closing: v } }), 'THANK YOU')}
+              {input('Appreciation paragraph', design.text.appreciation, v => set({ text: { appreciation: v } }), 'Optional — supports {post} {clubName} {eventName}')}
+              <p className="text-[0.62rem] text-dark-text3 -mt-1">Clear any text field above to hide that line on the certificate. Nothing is hard-coded — every word comes from this theme.</p>
               {input('Institution Name', design.text.institutionName, v => set({ text: { institutionName: v } }))}
               {input('Header Tagline', design.text.tagline, v => set({ text: { tagline: v } }))}
             </div>

@@ -7,6 +7,8 @@ import { downloadCertPDF, generateBulkCertPDF, CertPDFData } from '@/lib/club-ce
 import { CertSignatory, CertTheme, DEFAULT_THEME, THEME_PRESETS } from '@/lib/cert-theme';
 import { useAppStore } from '@/lib/store';
 import CertDesignPanel from '@/components/studio/CertDesignPanel';
+import TemplateCertificate from '@/components/certificates/TemplateCertificate';
+import { parseSpreadsheetFile, mapCertificateRows, downloadCsvTemplate } from '@/lib/spreadsheet';
 import { normalizeUniversityId } from '@/lib/utils';
 
 interface CertRow {
@@ -17,6 +19,7 @@ interface CertRow {
   post: string;
   eventName: string;
   servicePeriod: string;
+  eventId?: string;
 }
 
 const defaultSignatories: CertSignatory[] = [
@@ -30,7 +33,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
   const [org, setOrg] = useState<any>(null);
   const [certs, setCerts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'issue' | 'issued'>('issue');
+  const [tab, setTab] = useState<'issue' | 'issued' | 'requests'>('issue');
   const [search, setSearch] = useState('');
 
   const [rows, setRows] = useState<CertRow[]>([{ memberName: '', universityId: '', department: '', session: '', post: '', eventName: '', servicePeriod: '' }]);
@@ -44,6 +47,18 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
   const [editingCert, setEditingCert] = useState<any>(null);
   const [certDraft, setCertDraft] = useState({ memberName: '', universityId: '', department: '', session: '', post: '', eventName: '', servicePeriod: '' });
   const [editCertSaving, setEditCertSaving] = useState(false);
+  const [templates, setTemplates] = useState<any[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [events, setEvents] = useState<any[]>([]);
+  const [selectedEventId, setSelectedEventId] = useState('');
+  const [newEventTitle, setNewEventTitle] = useState('');
+  const [newEventDate, setNewEventDate] = useState('');
+  const [requests, setRequests] = useState<any[]>([]);
+  const [formEnabled, setFormEnabled] = useState(false);
+  const [importingFile, setImportingFile] = useState(false);
+  const [importMsg, setImportMsg] = useState('');
+  const bulkFileRef = useRef<HTMLInputElement | null>(null);
+  const sigFileRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isOwner = org?.createdBy === profile.email;
@@ -52,15 +67,23 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
     params.then(async p => {
       setSlug(p.slug);
       try {
-        const [orgRes, themesRes, themeRes] = await Promise.all([
+        const [orgRes, themesRes, themeRes, templatesRes, eventsRes, requestsRes] = await Promise.all([
           fetch(`/api/studio/certificates/orgs/${p.slug}`),
           fetch('/api/clubs/themes'),
           fetch(`/api/studio/certificates/orgs/${p.slug}/theme`).catch(() => null),
+          fetch('/api/certificates/templates').catch(() => null),
+          fetch(`/api/studio/certificates/orgs/${p.slug}/events`).catch(() => null),
+          fetch(`/api/studio/certificates/orgs/${p.slug}/requests`).catch(() => null),
         ]);
         const orgData = await orgRes.json();
         const themesData = await themesRes.json();
         setOrg(orgData.org);
         setCerts(orgData.org?.certificates || []);
+        setSelectedTemplateId(orgData.org?.templateId || null);
+        setFormEnabled(!!orgData.org?.formEnabled);
+        if (templatesRes?.ok) { const td = await templatesRes.json(); if (Array.isArray(td.templates)) setTemplates(td.templates); }
+        if (eventsRes?.ok) { const ed = await eventsRes.json(); if (Array.isArray(ed.events)) setEvents(ed.events); }
+        if (requestsRes?.ok) { const rd = await requestsRes.json(); if (Array.isArray(rd.requests)) setRequests(rd.requests); }
         if (themesData.themes) setThemes(themesData.themes);
         if (themeRes && themeRes.ok) {
           const savedTheme = await themeRes.json();
@@ -128,6 +151,168 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
     }, 800);
   }
 
+  async function saveOrgSettings(patch: { templateId?: string | null; formEnabled?: boolean }) {
+    try {
+      await fetch(`/api/studio/certificates/orgs/${slug}/theme`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+    } catch {}
+  }
+
+  function selectTemplate(t: any | null) {
+    const id = t?.id || null;
+    setSelectedTemplateId(id);
+    saveOrgSettings({ templateId: id });
+  }
+
+  async function handleCreateEvent() {
+    if (!newEventTitle.trim()) return;
+    try {
+      const res = await fetch(`/api/studio/certificates/orgs/${slug}/events`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: newEventTitle.trim(), eventDate: newEventDate || undefined }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setEvents(prev => [data.event, ...prev]);
+        setNewEventTitle(''); setNewEventDate('');
+      } else alert(data.error || 'Failed to create event');
+    } catch { alert('Network error'); }
+  }
+
+  function selectEvent(evId: string) {
+    setSelectedEventId(evId);
+    const ev = events.find(e => e.id === evId);
+    setRows(prev => prev.map(r => ({ ...r, eventId: evId || undefined, eventName: ev ? ev.title : r.eventName })));
+  }
+
+  async function toggleEventForm(ev: any) {
+    try {
+      const res = await fetch(`/api/studio/certificates/orgs/${slug}/events`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: ev.id, formEnabled: !ev.formEnabled }),
+      });
+      const data = await res.json();
+      if (data.success) setEvents(prev => prev.map(x => x.id === ev.id ? data.event : x));
+    } catch {}
+  }
+
+  async function toggleOrgForm() {
+    const next = !formEnabled;
+    setFormEnabled(next);
+    await saveOrgSettings({ formEnabled: next });
+  }
+
+  async function reviewRequest(reqRow: any, action: 'approve' | 'reject') {
+    try {
+      const res = await fetch(`/api/studio/certificates/orgs/${slug}/requests`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: reqRow.id, action }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setRequests(prev => prev.map(r => r.id === reqRow.id ? data.request : r));
+        if (data.certificate) setCerts(prev => [data.certificate, ...prev]);
+      } else alert(data.error || 'Failed to review request');
+    } catch { alert('Network error'); }
+  }
+
+  function downloadCertsCsv(list: any[]) {
+    const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = 'certificateId,memberName,universityId,department,session,post,eventName,servicePeriod,issuedAt';
+    const lines = list.map(c => [c.certificateId, c.memberName, c.universityId, c.department, c.session, c.post, c.eventName, c.servicePeriod, c.issuedAt].map(esc).join(','));
+    const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `certificates-${slug}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function handleSigUpload(i: number, file?: File | null) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = reader.result as string;
+      setSignatories(prev => prev.map((sg, idx) => idx === i ? { ...sg, signatureUrl: dataUrl } : sg));
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function handleBulkFile(file?: File | null) {
+    if (!file) return;
+    setImportingFile(true);
+    setImportMsg('');
+    try {
+      let parsed: any[] = [];
+      if (/\.json$/i.test(file.name)) {
+        const text = await file.text();
+        const json = JSON.parse(text);
+        const arr = Array.isArray(json) ? json : json.certificates || json.rows || [];
+        parsed = arr.map((r: any) => ({
+          memberName: r.memberName || r.name || r.fullName || '',
+          universityId: r.universityId || r.id || '',
+          department: r.department || r.dept || '',
+          session: r.session || '',
+          post: r.post || r.role || '',
+          servicePeriod: r.servicePeriod || '',
+          eventName: r.eventName || '',
+          email: r.email || '',
+        }));
+      } else {
+        const matrix = await parseSpreadsheetFile(file);
+        parsed = mapCertificateRows(matrix);
+      }
+      if (parsed.length === 0) {
+        setImportMsg('No rows found. Use the template columns: memberName, universityId, department, session, post, servicePeriod, eventName, email.');
+        return;
+      }
+      const evTitle = selectedEventId ? (events.find(e => e.id === selectedEventId)?.title || '') : '';
+      const imported: CertRow[] = parsed.map((r: any) => ({
+        memberName: r.memberName,
+        universityId: normalizeUniversityId(r.universityId),
+        department: r.department || '',
+        session: r.session || '',
+        post: r.post || '',
+        eventName: r.eventName || evTitle,
+        servicePeriod: r.servicePeriod || '',
+        eventId: selectedEventId || undefined,
+      }));
+      setRows(prev => {
+        const nonEmpty = prev.filter(r => r.memberName.trim() || r.universityId.trim());
+        return nonEmpty.length === 0 ? imported : [...nonEmpty, ...imported];
+      });
+      setImportMsg(`Imported ${imported.length} row(s) from ${file.name}. Review below, then issue.`);
+    } catch (e: any) {
+      setImportMsg(`Could not read file: ${e?.message || 'unknown error'}`);
+    } finally {
+      setImportingFile(false);
+      if (bulkFileRef.current) bulkFileRef.current.value = '';
+    }
+  }
+
+  const templatePreviewCert = () => ({
+    certificateId: 'IIUC-STUDIO-PREVIEW',
+    memberName: 'Recipient Name',
+    universityId: 'C243155',
+    department: 'Computer Science & Engineering',
+    session: '2022-2023',
+    post: 'Participant',
+    eventName: selectedEventId ? (events.find(e => e.id === selectedEventId)?.title || '') : 'Event Name',
+    servicePeriod: '2024-2025',
+    organization: org?.name || slug,
+    organizationLogo: org?.logoUrl || '/arms-logo-icon.png',
+    universityLogo: '/iiuc-logo.png',
+    issuedBy: org?.name || slug,
+    issuedAt: new Date().toISOString(),
+    signatories: signatories.filter(sg => sg.name.trim()),
+  });
+
   async function handleIssue() {
     const valid = rows.filter(r => r.memberName.trim() && r.universityId.trim() && r.department.trim());
     if (valid.length === 0) return;
@@ -141,6 +326,8 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
           certificates: valid.map(r => ({
             ...r,
             signatories: cleanedSigs.length > 0 ? cleanedSigs : undefined,
+            templateId: selectedTemplateId || undefined,
+            eventId: r.eventId || selectedEventId || undefined,
           })),
         }),
       });
@@ -224,6 +411,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
       issuedAt: cert.issuedAt || new Date().toISOString(),
       signatories: signatories.filter(s => s.name.trim()),
       theme: selectedTheme,
+      templateId: cert.templateId || selectedTemplateId || undefined,
     };
   }
 
@@ -278,6 +466,10 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
             className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'issued' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
             <i className="fas fa-list mr-1.5"></i>Issued ({certs.length})
           </button>
+          <button onClick={() => setTab('requests')}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'requests' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
+            <i className="fas fa-inbox mr-1.5"></i>Form Requests ({requests.filter((r: any) => r.status === 'pending').length} pending)
+          </button>
         </div>
 
         {/* ═══ ISSUE TAB ═══ */}
@@ -289,9 +481,43 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
               <span className="text-xs text-dark-text2"><span className="font-bold text-qsis">Free Plan</span> &mdash; Unlimited certificate issuance. Premium features coming soon.</span>
             </div>
 
+            {/* Events — create/select first, then issue under the event */}
+            <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
+              <h3 className="text-sm font-bold text-dark-text mb-1"><i className="fas fa-calendar-check text-qsis mr-2"></i>Event</h3>
+              <p className="text-[0.7rem] text-dark-text2 mb-3">Create an event first, then issue certificates under it. The event name is printed on every certificate in this batch.</p>
+              <div className="flex flex-wrap gap-2">
+                <input type="text" value={newEventTitle} onChange={e => setNewEventTitle(e.target.value)}
+                  className="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-sm outline-none focus:border-qsis"
+                  placeholder="Event title, e.g. Programming Contest 2026" />
+                <input type="date" value={newEventDate} onChange={e => setNewEventDate(e.target.value)}
+                  className="px-3 py-2 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-sm outline-none focus:border-qsis" />
+                <button onClick={handleCreateEvent} className="px-4 py-2 bg-qsis text-white rounded-lg text-sm font-semibold hover:opacity-90 transition cursor-pointer border-none">
+                  <i className="fas fa-plus mr-1"></i>Create Event
+                </button>
+              </div>
+              {events.length > 0 && (
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <button onClick={() => selectEvent('')}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer border ${!selectedEventId ? 'bg-qsis text-white border-qsis' : 'bg-dark-bg text-dark-text2 border-dark-border hover:border-qsis/50'}`}>
+                    No event
+                  </button>
+                  {events.map(ev => (
+                    <span key={ev.id} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border ${selectedEventId === ev.id ? 'bg-qsis text-white border-qsis' : 'bg-dark-bg text-dark-text2 border-dark-border'}`}>
+                      <button onClick={() => selectEvent(ev.id)} className="bg-transparent border-none text-inherit cursor-pointer font-semibold">{ev.title}{ev.eventDate ? ` · ${ev.eventDate}` : ''}</button>
+                      <button onClick={() => toggleEventForm(ev)} title={ev.formEnabled ? 'Public form OPEN for this event — click to close' : 'Open public form for this event'}
+                        className="bg-transparent border-none text-inherit cursor-pointer opacity-80 hover:opacity-100">
+                        <i className={`fas ${ev.formEnabled ? 'fa-eye' : 'fa-eye-slash'}`}></i>
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Theme */}
             <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
-              <h3 className="text-sm font-bold text-dark-text mb-3"><i className="fas fa-palette text-qsis mr-2"></i>Certificate Theme</h3>
+              <h3 className="text-sm font-bold text-dark-text mb-1"><i className="fas fa-palette text-qsis mr-2"></i>Certificate Theme</h3>
+              <p className="text-[0.7rem] text-dark-text2 mb-3">Browse every preset theme and every public HTML design below — pick any of them for this organization.</p>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                 {themes.map(theme => (
                   <button key={theme.name} onClick={() => handleDesignChange(theme)}
@@ -309,6 +535,47 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* HTML template designs (from Certificate Designs) */}
+            <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
+              <div className="flex items-center justify-between mb-1">
+                <h3 className="text-sm font-bold text-dark-text"><i className="fas fa-file-code text-qsis mr-2"></i>HTML Certificate Designs</h3>
+                <Link href="/studio/certificates/templates" className="text-qsis text-xs font-semibold hover:underline no-underline">
+                  <i className="fas fa-external-link-alt mr-1"></i>Manage / create designs
+                </Link>
+              </div>
+              <p className="text-[0.7rem] text-dark-text2 mb-3">All designs you own, global defaults, and publicly published ones. Selecting one saves it for this organization and stamps it on new certificates. <Link href="/studio/certificates/templates" className="text-qsis hover:underline no-underline">Import or create a custom design</Link> in the design studio.</p>
+              {templates.length === 0 ? (
+                <p className="text-xs text-dark-text2 py-4 text-center">No HTML designs yet. <Link href="/studio/certificates/templates" className="text-qsis hover:underline no-underline">Create or import one</Link> — published designs from other clubs/orgs will appear here too.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {templates.map(t => (
+                    <div key={t.id} className={`rounded-xl border overflow-hidden transition ${selectedTemplateId === t.id ? 'border-qsis ring-2 ring-qsis/30' : 'border-dark-border'}`}>
+                      <div className="bg-white overflow-hidden pointer-events-none select-none" style={{ height: 150 }}>
+                        <div style={{ transform: 'scale(0.3)', transformOrigin: 'top left', width: 1123 }}>
+                          <TemplateCertificate template={t} cert={templatePreviewCert()} />
+                        </div>
+                      </div>
+                      <div className="p-3 flex items-center justify-between gap-2 bg-dark-bg">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-dark-text truncate">{t.name}</p>
+                          <p className="text-[0.62rem] text-dark-text3 uppercase">{t.scope}{t.isPublished ? ' · public' : ''}{t.isDefault ? ' · default' : ''}</p>
+                        </div>
+                        {selectedTemplateId === t.id ? (
+                          <button onClick={() => selectTemplate(null)} className="shrink-0 px-3 py-1.5 rounded-lg bg-red-500/15 text-red-400 text-xs font-semibold hover:bg-red-500/25 transition cursor-pointer border-none">
+                            <i className="fas fa-times mr-1"></i>Remove
+                          </button>
+                        ) : (
+                          <button onClick={() => selectTemplate(t)} className="shrink-0 px-3 py-1.5 rounded-lg bg-qsis text-white text-xs font-semibold hover:opacity-90 transition cursor-pointer border-none">
+                            <i className="fas fa-check mr-1"></i>Use design
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Design Customization */}
@@ -348,6 +615,29 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                           className="w-full px-2.5 py-1.5 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-xs outline-none focus:border-qsis"
                           placeholder="Text to render as the script signature (blank = first word of name)" />
                       </div>
+                      <div className="mt-2 sm:col-span-3">
+                        <label className="text-[0.65rem] text-dark-text2 mb-1 block">Online signature (<abbr title="Portable Network Graphics">PNG</abbr> upload)</label>
+                        <div className="flex items-center gap-2">
+                          <label className="px-3 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-xs font-semibold hover:text-qsis transition cursor-pointer">
+                            <i className="fas fa-upload mr-1"></i>{sig.signatureUrl ? 'Replace signature' : 'Upload signature PNG'}
+                            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
+                              ref={el => { sigFileRefs.current[i] = el; }}
+                              onChange={e => { handleSigUpload(i, e.target.files?.[0]); e.currentTarget.value = ''; }} />
+                          </label>
+                          {sig.signatureUrl && (
+                            <>
+                              <span className="h-9 px-2 rounded-lg bg-white border border-dark-border inline-flex items-center">
+                                <img src={sig.signatureUrl} alt="signature" className="h-7 object-contain" />
+                              </span>
+                              <button onClick={() => { updateSignatory(i, 'signatureUrl', undefined as any); }}
+                                className="text-red-400 hover:text-red-300 text-xs bg-transparent border-none cursor-pointer">
+                                <i className="fas fa-trash mr-1"></i>Remove
+                              </button>
+                            </>
+                          )}
+                        </div>
+                        <p className="text-[0.6rem] text-dark-text3 mt-1">Upload a transparent-PNG of the signatory&apos;s handwritten signature. It is printed on issued certificates instead of the typed script.</p>
+                      </div>
                     </div>
                     {signatories.length > 1 && (
                       <button onClick={() => removeSignatory(i)} className="text-red-400 hover:text-red-300 text-xs mt-5"><i className="fas fa-trash"></i></button>
@@ -359,9 +649,26 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
 
             {/* Recipients */}
             <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
                 <h3 className="text-sm font-bold text-dark-text"><i className="fas fa-users text-qsis mr-2"></i>Certificate Recipients</h3>
-                <button onClick={addRow} className="text-qsis text-xs font-semibold hover:underline"><i className="fas fa-plus mr-1"></i>Add More</button>
+                <button onClick={addRow} className="text-qsis text-xs font-semibold hover:underline bg-transparent border-none cursor-pointer"><i className="fas fa-plus mr-1"></i>Add More</button>
+              </div>
+              <div className="rounded-xl border border-dashed border-dark-border bg-dark-bg p-3 mb-4">
+                <p className="text-xs font-semibold text-dark-text mb-1"><i className="fas fa-file-import text-qsis mr-1"></i>Bulk add recipients</p>
+                <p className="text-[0.68rem] text-dark-text2 mb-2">Upload a <strong>.csv</strong>, <strong>.xlsx</strong> (Excel) or <strong>.json</strong> file. Columns: <code>memberName, universityId, department, session, post, servicePeriod, eventName, email</code>. Only name, ID and department are required.</p>
+                <div className="flex flex-wrap gap-2 items-center">
+                  <input ref={bulkFileRef} type="file" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.json" className="hidden"
+                    onChange={e => { handleBulkFile(e.target.files?.[0]); }} />
+                  <button onClick={() => bulkFileRef.current?.click()} disabled={importingFile}
+                    className="px-3 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-xs font-semibold hover:text-qsis transition disabled:opacity-50 cursor-pointer border-none">
+                    {importingFile ? <><i className="fas fa-spinner fa-spin mr-1"></i>Importing…</> : <><i className="fas fa-upload mr-1"></i>Upload CSV / Excel / JSON</>}
+                  </button>
+                  <button onClick={downloadCsvTemplate}
+                    className="px-3 py-1.5 rounded-lg border border-dark-border text-dark-text2 text-xs font-semibold hover:text-qsis hover:border-qsis/40 transition cursor-pointer bg-dark-bg2">
+                    <i className="fas fa-download mr-1"></i>Download CSV template
+                  </button>
+                </div>
+                {importMsg && <p className="text-[0.7rem] text-qsis mt-2">{importMsg}</p>}
               </div>
               <div className="space-y-4">
                 {rows.map((row, i) => (
@@ -429,6 +736,85 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
           </div>
         )}
 
+        {/* ═══ FORM REQUESTS TAB ═══ */}
+        {tab === 'requests' && (
+          <div className="space-y-4">
+            <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <h3 className="text-sm font-bold text-dark-text"><i className="fas fa-wpforms text-qsis mr-2"></i>Public Certificate Form (Google-Form style)</h3>
+                  <p className="text-[0.7rem] text-dark-text2 mt-1 max-w-lg">
+                    When enabled, anyone can fill the form and instantly request a certificate. Submissions stay <strong>pending</strong> here until you accept — accepted ones are issued and appear in the Issued list. When disabled, nobody can submit or generate.
+                  </p>
+                </div>
+                <button onClick={toggleOrgForm}
+                  className={`px-4 py-2 rounded-lg text-sm font-bold transition cursor-pointer border-none ${formEnabled ? 'bg-red-500/15 text-red-400 hover:bg-red-500/25' : 'bg-qsis text-white hover:opacity-90'}`}>
+                  <i className={`fas ${formEnabled ? 'fa-power-off' : 'fa-play'} mr-1.5`}></i>{formEnabled ? 'Disable form' : 'Enable form'}
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 mt-3">
+                <code className="text-[0.68rem] bg-dark-bg border border-dark-border rounded-lg px-2.5 py-1.5 text-qsis select-all">
+                  {typeof window !== 'undefined' ? window.location.origin : 'https://arms.iiuc.net'}/studio/certificates/org/{slug}/request
+                </code>
+                <a href={`/studio/certificates/org/${slug}/request`} target="_blank" rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-xs font-semibold hover:text-qsis transition no-underline">
+                  <i className="fas fa-external-link-alt mr-1"></i>Open form
+                </a>
+                <button onClick={() => downloadCertsCsv(requests)}
+                  className="px-3 py-1.5 rounded-lg border border-dark-border text-dark-text2 text-xs font-semibold hover:text-qsis hover:border-qsis/40 transition cursor-pointer bg-dark-bg2">
+                  <i className="fas fa-file-csv mr-1"></i>Download requests CSV
+                </button>
+                <span className={`text-[0.68rem] font-bold px-2 py-1 rounded-full ${formEnabled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-dark-bg3 text-dark-text3'}`}>
+                  {formEnabled ? '● FORM OPEN' : '○ FORM CLOSED'}
+                </span>
+              </div>
+              <p className="text-[0.65rem] text-dark-text3 mt-2">Tip: open an event&apos;s form (eye icon in the Event section) to accept requests for that event only.</p>
+            </div>
+
+            {requests.length === 0 ? (
+              <div className="bg-dark-bg2 rounded-xl border border-dark-border p-12 text-center">
+                <i className="fas fa-inbox text-dark-text3 text-4xl mb-3 block"></i>
+                <p className="text-dark-text2 text-sm">No form submissions yet</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {requests.map((r: any) => (
+                  <div key={r.id} className="bg-dark-bg2 border border-dark-border rounded-xl p-4">
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-dark-text">{r.memberName} <span className="text-dark-text2 font-normal">· {r.universityId}</span></p>
+                        <p className="text-[0.7rem] text-dark-text2 mt-0.5">
+                          {r.department}{r.session ? ` · ${r.session}` : ''}{r.post ? ` · ${r.post}` : ''}
+                          {r.eventName ? ` · Event: ${r.eventName}` : ''}{r.email ? ` · ${r.email}` : ''}
+                        </p>
+                        <p className="text-[0.65rem] text-dark-text3 mt-1">
+                          Submitted {new Date(r.createdAt).toLocaleString()}
+                          {r.status === 'issued' && r.certificateId ? <> · Issued as <span className="font-mono text-qsis">{r.certificateId}</span></> : null}
+                        </p>
+                      </div>
+                      <span className={`text-[0.65rem] font-bold px-2 py-1 rounded-full shrink-0 ${r.status === 'pending' ? 'bg-yellow-500/15 text-yellow-400' : r.status === 'issued' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
+                        {r.status.toUpperCase()}
+                      </span>
+                    </div>
+                    {r.status === 'pending' && (
+                      <div className="flex gap-2 mt-3">
+                        <button onClick={() => reviewRequest(r, 'approve')}
+                          className="px-4 py-1.5 bg-qsis text-white rounded-lg text-xs font-bold hover:opacity-90 transition cursor-pointer border-none">
+                          <i className="fas fa-check mr-1"></i>Accept &amp; Issue Certificate
+                        </button>
+                        <button onClick={() => reviewRequest(r, 'reject')}
+                          className="px-4 py-1.5 rounded-lg border border-red-500/40 text-red-400 text-xs font-semibold hover:bg-red-500/10 transition cursor-pointer bg-transparent">
+                          <i className="fas fa-times mr-1"></i>Reject
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ═══ ISSUED TAB ═══ */}
         {tab === 'issued' && (
           <div className="space-y-4">
@@ -441,6 +827,15 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                     className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-sm outline-none focus:border-qsis"
                     placeholder="Search by name, ID..." />
                 </div>
+                <button onClick={() => downloadCertsCsv(filteredCerts)}
+                  className="px-3 py-2.5 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text2 text-xs font-semibold hover:text-qsis hover:border-qsis/40 transition cursor-pointer shrink-0">
+                  <i className="fas fa-file-csv mr-1"></i>CSV ({filteredCerts.length})
+                </button>
+                <button onClick={async () => { if (filteredCerts.length) { setGeneratingPdf(true); try { await generateBulkCertPDF(filteredCerts.map(toCertPDFData)); } catch { alert('PDF generation failed'); } setGeneratingPdf(false); } }}
+                  disabled={generatingPdf || filteredCerts.length === 0}
+                  className="px-3 py-2.5 rounded-lg bg-red-500/15 text-red-400 border border-red-500/30 text-xs font-semibold hover:bg-red-500/25 transition disabled:opacity-50 cursor-pointer shrink-0">
+                  {generatingPdf ? <><i className="fas fa-spinner fa-spin mr-1"></i>…</> : <><i className="fas fa-file-pdf mr-1"></i>Bulk PDF ({filteredCerts.length})</>}
+                </button>
               </div>
             </div>
 

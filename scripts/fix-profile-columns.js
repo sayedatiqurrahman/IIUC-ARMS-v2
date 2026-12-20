@@ -354,6 +354,37 @@ async function main() {
 
   await safeExec(`ALTER TABLE "ClubCertificate" ADD COLUMN "templateId" TEXT`, 'ClubCertificate.templateId col');
   await safeExec(`ALTER TABLE "StudioCertificate" ADD COLUMN "templateId" TEXT`, 'StudioCertificate.templateId col');
+  await safeExec(`ALTER TABLE "StudioCertificate" ADD COLUMN "eventId" TEXT`, 'StudioCertificate.eventId col');
+  await safeExec(`ALTER TABLE "StudioOrganization" ADD COLUMN "templateId" TEXT`, 'StudioOrganization.templateId col');
+  await safeExec(`ALTER TABLE "StudioOrganization" ADD COLUMN "formEnabled" INTEGER NOT NULL DEFAULT 0`, 'StudioOrganization.formEnabled col');
+  await safeExec(`ALTER TABLE "CertificateTemplate" ADD COLUMN "isPublished" INTEGER NOT NULL DEFAULT 0`, 'CertificateTemplate.isPublished col');
+  await safeExec(`ALTER TABLE "CertificateTemplate" ADD COLUMN "publishedAt" DATETIME`, 'CertificateTemplate.publishedAt col');
+
+  // ── StudioCertEvent table ──
+  await safeExec(`CREATE TABLE IF NOT EXISTS "StudioCertEvent" (
+    "id" TEXT NOT NULL PRIMARY KEY, "orgId" TEXT NOT NULL, "title" TEXT NOT NULL,
+    "eventDate" TEXT, "description" TEXT, "formEnabled" INTEGER NOT NULL DEFAULT 0,
+    "createdBy" TEXT NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "StudioCertEvent_orgId_fkey" FOREIGN KEY ("orgId") REFERENCES "StudioOrganization"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`, 'StudioCertEvent table');
+  await safeExec(`CREATE INDEX IF NOT EXISTS "StudioCertEvent_orgId_idx" ON "StudioCertEvent"("orgId")`, 'StudioCertEvent.orgId idx');
+
+  // ── CertificateFormRequest table ──
+  await safeExec(`CREATE TABLE IF NOT EXISTS "CertificateFormRequest" (
+    "id" TEXT NOT NULL PRIMARY KEY, "kind" TEXT NOT NULL,
+    "clubSlug" TEXT, "orgSlug" TEXT, "eventId" TEXT, "eventName" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'pending',
+    "memberName" TEXT NOT NULL, "universityId" TEXT NOT NULL, "department" TEXT NOT NULL,
+    "session" TEXT, "post" TEXT, "servicePeriod" TEXT, "email" TEXT,
+    "certificateId" TEXT, "reviewedBy" TEXT, "reviewedAt" DATETIME,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`, 'CertificateFormRequest table');
+  await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateFormRequest_kind_clubSlug_idx" ON "CertificateFormRequest"("kind", "clubSlug")`, 'CertificateFormRequest club idx');
+  await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateFormRequest_kind_orgSlug_idx" ON "CertificateFormRequest"("kind", "orgSlug")`, 'CertificateFormRequest org idx');
+  await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateFormRequest_status_idx" ON "CertificateFormRequest"("status")`, 'CertificateFormRequest status idx');
 
   // ── ContributorCertificate table (auto-generated GitHub performance certs) ──
   await safeExec(`CREATE TABLE IF NOT EXISTS "ContributorCertificate" (
@@ -412,11 +443,24 @@ async function main() {
     "html" TEXT NOT NULL,
     "css" TEXT NOT NULL,
     "isDefault" INTEGER NOT NULL DEFAULT 0,
+    "isPublished" INTEGER NOT NULL DEFAULT 0,
+    "publishedAt" DATETIME,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`, 'CertificateTemplate table');
+  await safeExec(`ALTER TABLE "CertificateTemplate" ADD COLUMN "isPublished" INTEGER NOT NULL DEFAULT 0`, 'CertificateTemplate.isPublished col (post-create)');
+  await safeExec(`ALTER TABLE "CertificateTemplate" ADD COLUMN "publishedAt" DATETIME`, 'CertificateTemplate.publishedAt col (post-create)');
   await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateTemplate_scope_idx" ON "CertificateTemplate"("scope")`, 'CertificateTemplate.scope idx');
   await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateTemplate_ownerId_idx" ON "CertificateTemplate"("ownerId")`, 'CertificateTemplate.ownerId idx');
+
+  // ── Built-in public certificate designs (design repository seed) ──
+  // Insert-only by name; user-created templates are never touched.
+  try {
+    const { seedCertificateTemplates } = require('./seed-certificate-templates');
+    await seedCertificateTemplates(prisma);
+  } catch (e) {
+    console.log(`⚠ Certificate design seeding skipped: ${e.message}`);
+  }
 
   // ── EmailSender table (Gmail OAuth senders; refresh tokens encrypted) ──
   await safeExec(`CREATE TABLE IF NOT EXISTS "EmailSender" (

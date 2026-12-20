@@ -105,7 +105,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
           eventName: cert.eventName?.trim() || null,
           servicePeriod: cert.servicePeriod?.trim() || null,
           signatories: signatoriesJson,
-          templateId: cert.templateId || defaultTemplateId,
+          templateId: cert.templateId || org.templateId || defaultTemplateId,
+          eventId: cert.eventId || null,
           issuedBy: email,
         },
       });

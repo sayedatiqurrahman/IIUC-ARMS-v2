@@ -49,7 +49,8 @@ export interface CertTextConfig {
   mainTitle?: string;      // e.g. "CERTIFICATE"
   subtitle?: string;       // e.g. "OF APPRECIATION"
   intro?: string;          // e.g. "This is to certify that"
-  closing?: string;        // e.g. "THANK YOU FOR YOUR VALUABLE CONTRIBUTION"
+  closing?: string;        // e.g. "THANK YOU FOR YOUR VALUABLE CONTRIBUTION" (blank = hidden)
+  appreciation?: string;   // optional appreciation paragraph (blank = not printed). Supports {post} {clubName} {eventName} {memberName}
   institutionName?: string;// overrides the header university line
   tagline?: string;        // subtitle under the university name
 }
@@ -136,7 +137,8 @@ export const DESIGN_DEFAULTS: Required<CertDesignConfig> = {
     mainTitle: 'CERTIFICATE',
     subtitle: 'OF ACHIEVEMENT',
     intro: 'Proudly presented to',
-    closing: 'THANK YOU FOR YOUR VALUABLE CONTRIBUTION',
+    closing: '',
+    appreciation: '',
     institutionName: 'INTERNATIONAL ISLAMIC UNIVERSITY CHITTAGONG',
     tagline: 'An International Centre for Higher Education and Research',
   },
@@ -259,6 +261,7 @@ export const THEME_PRESETS: CertTheme[] = [
         subtitle: 'OF RECOGNITION',
         intro: 'This certificate is proudly presented to',
         closing: 'IN RECOGNITION OF OUTSTANDING OPEN-SOURCE CONTRIBUTIONS',
+        appreciation: 'We sincerely appreciate your outstanding open-source contributions to IIUC-ARMS and the IIUC student community.',
         tagline: 'Open Source Community',
       },
       fonts: {
