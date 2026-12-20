@@ -977,6 +977,18 @@ export default function IssueCertView({ params }: { params: Promise<{ slug: stri
                           className="px-3 py-1.5 bg-dark-bg3 text-dark-text border border-dark-border rounded-lg text-xs font-semibold hover:border-qsis transition no-underline">
                           <i className="fas fa-eye mr-1"></i>View
                         </a>
+                        <button onClick={async () => {
+                          if (!confirm('Delete certificate ' + cert.certificateId + ' (' + cert.memberName + ')? This cannot be undone.')) return;
+                          try {
+                            const res = await fetch(`/api/clubs/${slug}/certificates?certificateId=${encodeURIComponent(cert.certificateId)}`, { method: 'DELETE' });
+                            const d = await res.json();
+                            if (d.success) setIssued(prev => prev.filter(c => c.certificateId !== cert.certificateId));
+                            else alert(d.error || 'Failed to delete certificate');
+                          } catch { alert('Network error'); }
+                        }}
+                          className="px-3 py-1.5 bg-red-500/10 text-red-400 border border-red-500/30 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition">
+                          <i className="fas fa-trash mr-1"></i>Delete
+                        </button>
                       </div>
                     </div>
                   </div>

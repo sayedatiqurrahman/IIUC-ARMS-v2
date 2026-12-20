@@ -120,7 +120,7 @@ export default function CertFormRequestsPanel({ slug }: { slug: string }) {
                     {r.eventName ? ` · Event: ${r.eventName}` : ''}{r.email ? ` · ${r.email}` : ''}
                   </p>
                   <p className="text-[0.65rem] text-dark-text3 mt-1">
-                    {new Date(r.createdAt).toLocaleString()}
+                    {new Date(r.createdAt).toLocaleString()}{r.score != null && (<> · <span className={`font-bold ${r.passed === false ? 'text-red-400' : 'text-emerald-400'}`}>Score: {r.score}%{r.passed === true ? ' (Passed)' : r.passed === false ? ' (Not passed)' : ''}</span></>)}
                     {r.status === 'issued' && r.certificateId ? <> · Issued as <span className="font-mono text-qsis">{r.certificateId}</span></> : null}
                   </p>
                   {r.values && (() => {

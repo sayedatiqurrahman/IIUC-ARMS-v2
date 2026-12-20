@@ -3,7 +3,7 @@ import { getUserEmail } from '@/lib/get-user';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { config } from '@/lib/config';
 import { hasAnyClubRole } from '@/lib/club-member-roles';
-import { sanitizeFormFields, slugifyFormTitle, randomFormSuffix, defaultFormFields } from '@/lib/cert-form';
+import { sanitizeFormFields, buildFormPublicSlug, randomFormSuffix, defaultFormFields, CERT_FORM_THEMES } from '@/lib/cert-form';
 import { getStudioOrgRole, canManageStudioOrg } from '@/lib/studio-org-access';
 
 async function canManageClubCerts(email: string, clubId: string): Promise<boolean> {
@@ -48,6 +48,20 @@ export async function GET(req: NextRequest, { params: _p }: { params: Promise<Re
     const kind = String(req.nextUrl.searchParams.get('kind') || '');
     const orgSlug = String(req.nextUrl.searchParams.get('orgSlug') || '');
     const clubSlug = String(req.nextUrl.searchParams.get('clubSlug') || '');
+    if (kind === 'standalone') {
+      const { prisma } = await import('@/lib/prisma');
+      const { isArmsAdminOrManager } = await import('@/lib/studio-org-access');
+      const arms = await isArmsAdminOrManager(email);
+      const forms = await prisma.certificateForm.findMany({
+        where: arms ? { kind: 'standalone' } : { kind: 'standalone', createdBy: email },
+        orderBy: { createdAt: 'desc' },
+      });
+      const withCounts = await Promise.all(forms.map(async f => {
+        const submissions = await prisma.certificateFormRequest.count({ where: { formId: f.id } });
+        return { ...f, submissions };
+      }));
+      return NextResponse.json({ forms: withCounts });
+    }
     const r = await resolveTarget(kind, orgSlug, clubSlug, email);
     if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status });
     const { prisma } = await import('@/lib/prisma');
@@ -76,8 +90,12 @@ export async function POST(req: NextRequest) {
     const kind = String(body?.kind || '');
     const orgSlug = String(body?.orgSlug || '');
     const clubSlug = String(body?.clubSlug || '');
-    const r = await resolveTarget(kind, orgSlug, clubSlug, email);
-    if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status });
+    const isStandalone = kind === 'standalone';
+    let r: any = {};
+    if (!isStandalone) {
+      r = await resolveTarget(kind, orgSlug, clubSlug, email);
+      if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status });
+    }
 
     const title = String(body?.title || '').trim().slice(0, 120);
     if (title.length < 3) return NextResponse.json({ error: 'Form title is required (min 3 characters)' }, { status: 400 });
@@ -88,8 +106,10 @@ export async function POST(req: NextRequest) {
     const { prisma } = await import('@/lib/prisma');
     let eventName: string | null = null;
     const eventId = String(body?.eventId || '').trim() || null;
-    if (!eventId) return NextResponse.json({ error: 'Select an event first — every certificate form lives under an event' }, { status: 400 });
-    if (kind === 'studio' && 'org' in r && r.org) {
+    if (!isStandalone && !eventId) return NextResponse.json({ error: 'Select an event first — every certificate form lives under an event' }, { status: 400 });
+    if (isStandalone) {
+      eventName = null;
+    } else if (kind === 'studio' && 'org' in r && r.org) {
       const ev = await prisma.studioCertEvent.findFirst({ where: { id: eventId, orgId: r.org.id } });
       if (!ev) return NextResponse.json({ error: 'Selected event was not found in this organization' }, { status: 400 });
       eventName = ev.title;
@@ -99,9 +119,24 @@ export async function POST(req: NextRequest) {
       eventName = ev.title;
     }
 
+    // Structured, short public slug: <org>-<event>-<form>-<rand>
+    let orgDisplayName: string | null = null;
+    if (!isStandalone) {
+      orgDisplayName = ('org' in r && r.org?.name) || ('club' in r && r.club?.name) || null;
+    } else {
+      try {
+        const profile = await prisma.profile.findUnique({ where: { userId: email }, select: { name: true } });
+        orgDisplayName = profile?.name || null;
+      } catch {}
+    }
     let publicSlug = '';
     for (let attempt = 0; attempt < 8; attempt++) {
-      publicSlug = `${slugifyFormTitle(title)}-${randomFormSuffix()}`;
+      publicSlug = buildFormPublicSlug({
+        orgName: orgDisplayName,
+        eventName,
+        title,
+        suffix: randomFormSuffix().slice(0, 5),
+      });
       const dup = await prisma.certificateForm.findUnique({ where: { publicSlug }, select: { id: true } });
       if (!dup) break;
     }
@@ -111,12 +146,20 @@ export async function POST(req: NextRequest) {
         kind,
         orgSlug: kind === 'studio' ? orgSlug : null,
         clubSlug: kind === 'club' ? clubSlug : null,
-        eventId,
+        eventId: isStandalone ? null : eventId,
         eventName,
         title,
         description: String(body?.description || '').trim().slice(0, 500) || null,
         publicSlug,
         isEnabled: body?.isEnabled !== undefined ? !!body.isEnabled : true,
+        formType: body?.formType === 'quiz' ? 'quiz' : 'form',
+        theme: CERT_FORM_THEMES.some(t => t.value === body?.theme) ? String(body.theme) : 'classic',
+        language: ['en', 'bn', 'both'].includes(String(body?.language)) ? String(body.language) : 'both',
+        submitButtonText: String(body?.submitButtonText || '').trim().slice(0, 60) || null,
+        maxSubmissions: body?.maxSubmissions != null && Number(body.maxSubmissions) > 0 ? Math.floor(Number(body.maxSubmissions)) : null,
+        closesAt: body?.closesAt ? new Date(String(body.closesAt)) : null,
+        passPercent: body?.passPercent != null && Number.isFinite(Number(body.passPercent)) ? Math.max(0, Math.min(100, Math.round(Number(body.passPercent)))) : null,
+        quizShowResult: body?.quizShowResult !== undefined ? !!body.quizShowResult : true,
         fields: JSON.stringify(fields),
         createdBy: email,
       },

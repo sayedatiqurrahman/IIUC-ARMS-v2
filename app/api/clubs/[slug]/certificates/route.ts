@@ -290,14 +290,14 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ s
     const club = await prisma.club.findUnique({ where: { slug } });
     if (!club) return NextResponse.json({ error: 'Club not found' }, { status: 404 });
 
-    const profile = await prisma.profile.findUnique({ where: { userId: email } });
-    const isAdmin = config.isAdminOrAbove(email, profile?.role);
-    if (!isAdmin) {
-      return NextResponse.json({ error: 'Only admins can delete certificates' }, { status: 403 });
+    // ARMS admins/managers, club admins/maintainers/cert issuers and GS/AGS
+    // (canIssueCertificates covers all of these) may delete certificates.
+    if (!(await canIssueCertificates(email, club.id))) {
+      return NextResponse.json({ error: 'Not authorized to delete certificates' }, { status: 403 });
     }
 
-    const body = await req.json();
-    const { certificateId } = body;
+    const body = await req.json().catch(() => ({}));
+    const certificateId = String(req.nextUrl.searchParams.get('certificateId') || (body as any)?.certificateId || '');
     if (!certificateId) return NextResponse.json({ error: 'certificateId required' }, { status: 400 });
 
     const deleted = await prisma.clubCertificate.deleteMany({

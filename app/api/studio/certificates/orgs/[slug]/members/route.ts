@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserEmail } from '@/lib/get-user';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
-import { getStudioOrgRole, canManageStudioOrg, canAdministerStudioOrg } from '@/lib/studio-org-access';
+import { getStudioOrgRole, canManageStudioOrg, canAdministerStudioOrg, isArmsAdminOrManager } from '@/lib/studio-org-access';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       { id: 'owner', email: org.createdBy, role: 'owner', invitedBy: null as string | null, createdAt: org.createdAt },
       ...rows.map(m => ({ id: m.id, email: m.email, role: m.role, invitedBy: m.invitedBy, createdAt: m.createdAt })),
     ];
-    return NextResponse.json({ members, myRole: role, canAdminister: canAdministerStudioOrg(role) });
+    return NextResponse.json({ members, myRole: role, canAdminister: canAdministerStudioOrg(role), isArmsAdmin: await isArmsAdminOrManager(email) });
   } catch {
     return NextResponse.json({ error: 'Failed to load team' }, { status: 500 });
   }

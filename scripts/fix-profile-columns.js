@@ -387,6 +387,16 @@ async function main() {
   await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateFormRequest_status_idx" ON "CertificateFormRequest"("status")`, 'CertificateFormRequest status idx');
   await safeExec(`ALTER TABLE "CertificateFormRequest" ADD COLUMN "formId" TEXT`, 'CertificateFormRequest.formId col');
   await safeExec(`ALTER TABLE "CertificateFormRequest" ADD COLUMN "values" TEXT`, 'CertificateFormRequest.values col');
+  await safeExec(`ALTER TABLE "CertificateFormRequest" ADD COLUMN "score" INTEGER`, 'CertificateFormRequest.score col');
+  await safeExec(`ALTER TABLE "CertificateFormRequest" ADD COLUMN "passed" INTEGER`, 'CertificateFormRequest.passed col');
+  await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "formType" TEXT NOT NULL DEFAULT 'form'`, 'CertificateForm.formType col');
+  await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "theme" TEXT NOT NULL DEFAULT 'classic'`, 'CertificateForm.theme col');
+  await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "language" TEXT NOT NULL DEFAULT 'both'`, 'CertificateForm.language col');
+  await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "submitButtonText" TEXT`, 'CertificateForm.submitButtonText col');
+  await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "maxSubmissions" INTEGER`, 'CertificateForm.maxSubmissions col');
+  await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "closesAt" DATETIME`, 'CertificateForm.closesAt col');
+  await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "passPercent" INTEGER`, 'CertificateForm.passPercent col');
+  await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "quizShowResult" INTEGER NOT NULL DEFAULT 1`, 'CertificateForm.quizShowResult col');
 
   // ── CertificateForm table (admin-built Google-Form-style certificate forms) ──
   await safeExec(`CREATE TABLE IF NOT EXISTS "CertificateForm" (
@@ -395,6 +405,10 @@ async function main() {
     "title" TEXT NOT NULL, "description" TEXT,
     "publicSlug" TEXT NOT NULL UNIQUE,
     "isEnabled" INTEGER NOT NULL DEFAULT 1,
+    "formType" TEXT NOT NULL DEFAULT 'form', "theme" TEXT NOT NULL DEFAULT 'classic',
+    "language" TEXT NOT NULL DEFAULT 'both', "submitButtonText" TEXT,
+    "maxSubmissions" INTEGER, "closesAt" DATETIME, "passPercent" INTEGER,
+    "quizShowResult" INTEGER NOT NULL DEFAULT 1,
     "fields" TEXT NOT NULL, "createdBy" TEXT NOT NULL,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP

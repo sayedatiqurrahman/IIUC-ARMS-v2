@@ -35,3 +35,17 @@ export function canManageStudioOrg(role: StudioOrgRole): boolean {
 export function canAdministerStudioOrg(role: StudioOrgRole): boolean {
   return role === 'owner' || role === 'admin';
 }
+
+// Site-wide ARMS admins/managers can manage (incl. delete) any organization's
+// certificates, events and the organization itself.
+export async function isArmsAdminOrManager(email: string | null): Promise<boolean> {
+  if (!email) return false;
+  try {
+    const { prisma } = await import('@/lib/prisma');
+    const { config } = await import('./config');
+    const profile = await prisma.profile.findUnique({ where: { userId: email } });
+    return config.isAdminOrAbove(email, profile?.role) || config.isManager(email, profile?.role);
+  } catch {
+    return false;
+  }
+}

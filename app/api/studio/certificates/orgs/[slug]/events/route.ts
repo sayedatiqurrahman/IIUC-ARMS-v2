@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserEmail } from '@/lib/get-user';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
-import { getStudioOrgRole, canManageStudioOrg, canAdministerStudioOrg } from '@/lib/studio-org-access';
+import { getStudioOrgRole, canManageStudioOrg, canAdministerStudioOrg, isArmsAdminOrManager } from '@/lib/studio-org-access';
 
 async function ownerOrg(slug: string, email: string | null) {
   const { prisma } = await import('@/lib/prisma');
@@ -75,5 +75,33 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
     return NextResponse.json({ success: true, event });
   } catch {
     return NextResponse.json({ error: 'Failed to update event' }, { status: 500 });
+  }
+}
+
+// DELETE ?id=… — org team or ARMS admin/manager. Certificates keep their
+// printed event name (eventId cleared); forms built under the event are removed.
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
+  const rl = rateLimit(req, RATE_LIMITS.faculty);
+  if (!rl.success) return rl.response!;
+  try {
+    const email = await getUserEmail(req);
+    const { slug } = await params;
+    const { prisma } = await import('@/lib/prisma');
+    const r = await ownerOrg(slug, email);
+    const arms = !('org' in r) ? await isArmsAdminOrManager(email) : false;
+    if ('error' in r && !arms) return NextResponse.json({ error: r.error }, { status: r.status });
+    const orgId = 'org' in r && r.org ? r.org.id : (await prisma.studioOrganization.findUnique({ where: { slug } }))?.id;
+    if (!orgId) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+    const id = String(req.nextUrl.searchParams.get('id') || '');
+    if (!id) return NextResponse.json({ error: 'Event id required' }, { status: 400 });
+    const ev = await prisma.studioCertEvent.findFirst({ where: { id, orgId } });
+    if (!ev) return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+    await prisma.studioCertificate.updateMany({ where: { eventId: id }, data: { eventId: null } });
+    await prisma.certificateFormRequest.updateMany({ where: { eventId: id }, data: { eventId: null } });
+    await prisma.certificateForm.deleteMany({ where: { eventId: id } });
+    await prisma.studioCertEvent.delete({ where: { id } });
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json({ error: 'Failed to delete event' }, { status: 500 });
   }
 }

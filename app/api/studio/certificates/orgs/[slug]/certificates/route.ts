@@ -3,7 +3,7 @@ import { getUserEmail } from '@/lib/get-user';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { normalizeUniversityId } from '@/lib/utils';
 import { formatPersonName } from '@/lib/name-format';
-import { getStudioOrgRole, canManageStudioOrg, canAdministerStudioOrg } from '@/lib/studio-org-access';
+import { getStudioOrgRole, canManageStudioOrg, canAdministerStudioOrg, isArmsAdminOrManager } from '@/lib/studio-org-access';
 
 function generateCertId(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -176,5 +176,31 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
     return NextResponse.json({ success: true, certificate: updated });
   } catch {
     return NextResponse.json({ error: 'Failed to update certificate' }, { status: 500 });
+  }
+}
+
+// DELETE ?certificateId=… — org team (owner/admin/moderator) or ARMS admin/manager.
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
+  const rl = rateLimit(req, RATE_LIMITS.faculty);
+  if (!rl.success) return rl.response!;
+  try {
+    const email = await getUserEmail(req);
+    if (!email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const { slug } = await params;
+    const { prisma } = await import('@/lib/prisma');
+    const org = await prisma.studioOrganization.findUnique({ where: { slug } });
+    if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+    const role = await getStudioOrgRole(org, email);
+    if (!canManageStudioOrg(role) && !(await isArmsAdminOrManager(email))) {
+      return NextResponse.json({ error: 'Not authorized to delete certificates for this organization' }, { status: 403 });
+    }
+    const certificateId = String(req.nextUrl.searchParams.get('certificateId') || '').trim();
+    if (!certificateId) return NextResponse.json({ error: 'certificateId required' }, { status: 400 });
+    const deleted = await prisma.studioCertificate.deleteMany({ where: { certificateId, orgId: org.id } });
+    if (deleted.count === 0) return NextResponse.json({ error: 'Certificate not found' }, { status: 404 });
+    await prisma.studioOrganization.update({ where: { id: org.id }, data: { certCount: { decrement: deleted.count } } }).catch(() => {});
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json({ error: 'Failed to delete certificate' }, { status: 500 });
   }
 }

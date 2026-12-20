@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
-import { getStudioOrgRole, canManageStudioOrg, canAdministerStudioOrg } from '@/lib/studio-org-access';
+import { getUserEmail } from '@/lib/get-user';
+import { getStudioOrgRole, canManageStudioOrg, canAdministerStudioOrg, isArmsAdminOrManager } from '@/lib/studio-org-access';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const rl = rateLimit(_req, RATE_LIMITS.faculty);
@@ -46,5 +47,33 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ slug
     return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json({ error: 'Failed to update' }, { status: 500 });
+  }
+}
+
+// DELETE — org owner/admin or ARMS admin/manager. Removes the organization
+// with its certificates, events, forms, form submissions and team members.
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
+  const rl = rateLimit(req, RATE_LIMITS.faculty);
+  if (!rl.success) return rl.response!;
+  try {
+    const email = await getUserEmail(req);
+    if (!email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const { slug } = await params;
+    const { prisma } = await import('@/lib/prisma');
+    const org = await prisma.studioOrganization.findUnique({ where: { slug } });
+    if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+    const role = await getStudioOrgRole(org, email);
+    if (!canAdministerStudioOrg(role) && !(await isArmsAdminOrManager(email))) {
+      return NextResponse.json({ error: 'Only the organization owner/admin or an ARMS admin/manager can delete this organization' }, { status: 403 });
+    }
+    await prisma.studioCertificate.deleteMany({ where: { orgId: org.id } });
+    await prisma.certificateFormRequest.deleteMany({ where: { kind: 'studio', orgSlug: slug } });
+    await prisma.certificateForm.deleteMany({ where: { kind: 'studio', orgSlug: slug } });
+    await prisma.studioCertEvent.deleteMany({ where: { orgId: org.id } });
+    await prisma.studioOrgMember.deleteMany({ where: { orgId: org.id } });
+    await prisma.studioOrganization.delete({ where: { id: org.id } });
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json({ error: 'Failed to delete organization' }, { status: 500 });
   }
 }

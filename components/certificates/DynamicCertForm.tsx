@@ -3,34 +3,74 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { CertFormField } from '@/lib/cert-form';
+import { certFormTheme, fieldLabel } from '@/lib/cert-form';
 import { FACULTIES } from '@/lib/departments';
 
 interface Props {
   slug: string;
 }
 
-const inputCls = 'w-full px-3 py-2.5 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-sm outline-none focus:border-qsis transition';
-const labelCls = 'text-[0.68rem] text-dark-text2 mb-1 block font-semibold';
-
-// Flat searchable list of system departments: { value: shortName, label: "CSE — Computer Science and Engineering (FSE)" }
 const DEPT_OPTIONS = FACULTIES.flatMap(f => f.departments.map(d => ({
   value: d.shortName,
   label: `${d.shortName} — ${d.name} (${f.shortName})`,
   search: `${d.shortName} ${d.name} ${f.shortName} ${f.name}`.toLowerCase(),
 })));
 
-function DepartmentField({ value, onChange, placeholder, required }: {
+const T = {
+  en: {
+    requiredNote: '* Required',
+    submitDefault: 'Submit',
+    reviewed: 'Submissions are reviewed by the organizer before a certificate is issued.',
+    closedDisabled: 'This form is currently closed.',
+    closedMax: 'This form is closed — the maximum number of responses has been reached.',
+    closedTime: 'This form is closed — the response deadline has passed.',
+    submittedTitle: 'Response recorded',
+    submittedBody: 'Thank you! The organizer will review your submission — once accepted, your certificate will be issued.',
+    score: 'Your score',
+    passed: 'Passed',
+    failed: 'Not passed',
+    correct: 'correct',
+    another: 'Submit another response',
+    publishedBy: 'Published by',
+    select: 'Choose',
+    searchDept: 'Search department, e.g. CSE, Pharmacy…',
+    notFound: 'Form not found',
+    notFoundBody: 'This certificate form link is invalid or the form was removed by its organizer.',
+  },
+  bn: {
+    requiredNote: '* আবশ্যক',
+    submitDefault: 'জমা দিন',
+    reviewed: 'জমা দেওয়ার পর আয়োজক পর্যালোচনা করবেন; অনুমোদিত হলেই সার্টিফিকেট ইস্যু করা হবে।',
+    closedDisabled: 'এই ফর্মটি বর্তমানে বন্ধ আছে।',
+    closedMax: 'এই ফর্মটি বন্ধ — সর্বোচ্চ সংখ্যক উত্তর পাওয়া গেছে।',
+    closedTime: 'এই ফর্মটি বন্ধ — উত্তরের সময়সীমা শেষ হয়েছে।',
+    submittedTitle: 'উত্তর সংরক্ষিত হয়েছে',
+    submittedBody: 'ধন্যবাদ! আয়োজক আপনার জমা পর্যালোচনা করবেন — অনুমোদিত হলে আপনার সার্টিফিকেট ইস্যু করা হবে।',
+    score: 'আপনার স্কোর',
+    passed: 'পাশ করেছেন',
+    failed: 'পাশ করেননি',
+    correct: 'সঠিক',
+    another: 'আরেকটি উত্তর দিন',
+    publishedBy: 'প্রকাশক',
+    select: 'নির্বাচন করুন',
+    searchDept: 'বিভাগ খুঁজুন, যেমন CSE, Pharmacy…',
+    notFound: 'ফর্ম পাওয়া যায়নি',
+    notFoundBody: 'এই ফর্মের লিংকটি সঠিক নয় অথবা ফর্মটি আয়োজক সরিয়ে ফেলেছেন।',
+  },
+} as const;
+
+function DepartmentField({ value, onChange, placeholder, required, accent }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
   required?: boolean;
+  accent: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState(value);
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { setQuery(value); }, [value]);
-
   useEffect(() => {
     function onDoc(e: MouseEvent) {
       if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
@@ -45,44 +85,67 @@ function DepartmentField({ value, onChange, placeholder, required }: {
     return DEPT_OPTIONS.filter(o => o.search.includes(q)).slice(0, 8);
   }, [query]);
 
+  const inputStyle: React.CSSProperties = {
+    width: '100%', padding: '10px 2px', fontSize: 15, color: '#202124', background: 'transparent',
+    border: 'none', borderBottom: '1px solid #dadce0', outline: 'none',
+  };
   return (
-    <div ref={boxRef} className="relative">
+    <div ref={boxRef} style={{ position: 'relative' }}>
       <input
         value={query}
         required={required}
         onChange={e => { setQuery(e.target.value); onChange(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)}
-        className={inputCls}
-        placeholder={placeholder || 'Search department, e.g. CSE, Pharmacy…'}
+        style={inputStyle}
+        placeholder={placeholder || 'Search department…'}
         autoComplete="off"
       />
       {open && matches.length > 0 && (
-        <div className="absolute z-20 mt-1 w-full max-h-56 overflow-y-auto rounded-lg border border-dark-border bg-dark-bg2 shadow-xl">
+        <div style={{ position: 'absolute', zIndex: 20, marginTop: 4, width: '100%', maxHeight: 224, overflowY: 'auto', borderRadius: 8, border: '1px solid #dadce0', background: '#fff', boxShadow: '0 4px 16px rgba(0,0,0,0.18)' }}>
           {matches.map(o => (
             <button key={o.value} type="button"
               onClick={() => { onChange(o.value); setQuery(o.value); setOpen(false); }}
-              className="w-full text-left px-3 py-2 text-sm text-dark-text hover:bg-qsis/10 transition cursor-pointer border-none bg-transparent">
-              <span className="font-bold text-qsis">{o.value}</span>
-              <span className="text-dark-text2"> — {o.label.split(' — ')[1]}</span>
+              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '9px 12px', fontSize: 14, color: '#202124', background: 'transparent', border: 'none', cursor: 'pointer' }}>
+              <strong style={{ color: accent }}>{o.value}</strong>
+              <span style={{ color: '#5f6368' }}> — {o.label.split(' — ')[1]}</span>
             </button>
           ))}
         </div>
       )}
       {value && DEPT_OPTIONS.some(o => o.value === value) && (
-        <p className="text-[0.62rem] text-dark-text3 mt-1">{DEPT_OPTIONS.find(o => o.value === value)?.label}</p>
+        <p style={{ fontSize: 12, color: '#80868b', marginTop: 4 }}>{DEPT_OPTIONS.find(o => o.value === value)?.label}</p>
       )}
     </div>
   );
 }
 
+interface PublicForm {
+  title: string;
+  description?: string | null;
+  kind: string;
+  formType?: string;
+  theme?: string;
+  language?: string;
+  submitButtonText?: string | null;
+  passPercent?: number | null;
+  quizShowResult?: boolean;
+  enabled: boolean;
+  closedReason?: 'disabled' | 'max' | 'time' | null;
+  eventName?: string | null;
+  publisher?: { name: string; logoUrl: string | null };
+  fields: CertFormField[];
+}
+
 export default function DynamicCertForm({ slug }: Props) {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
-  const [form, setForm] = useState<{ title: string; description?: string | null; enabled: boolean; eventName?: string | null; fields: CertFormField[] } | null>(null);
+  const [form, setForm] = useState<PublicForm | null>(null);
   const [values, setValues] = useState<Record<string, string | boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const [result, setResult] = useState<any>(null);
   const [error, setError] = useState('');
+  const [lang, setLang] = useState<'en' | 'bn'>('en');
 
   useEffect(() => {
     fetch(`/api/certificates/forms/${slug}`)
@@ -90,10 +153,20 @@ export default function DynamicCertForm({ slug }: Props) {
         if (!r.ok) { setNotFound(true); return null; }
         return r.json();
       })
-      .then(d => { if (d) setForm(d); })
+      .then(d => {
+        if (d) {
+          setForm(d);
+          if (d.language === 'bn') setLang('bn');
+        }
+      })
       .catch(() => setNotFound(true))
       .finally(() => setLoading(false));
   }, [slug]);
+
+  const theme = certFormTheme(form?.theme);
+  const t = T[lang];
+  const isQuiz = form?.formType === 'quiz';
+  const showLangToggle = form?.language === 'both' || !form?.language;
 
   function setVal(key: string, v: string | boolean) {
     setValues(prev => ({ ...prev, [key]: v }));
@@ -110,94 +183,193 @@ export default function DynamicCertForm({ slug }: Props) {
         body: JSON.stringify({ values }),
       });
       const data = await res.json();
-      if (res.ok && data.success) setDone(true);
-      else setError(data.error || 'Submission failed');
+      if (res.ok && data.success) {
+        setResult(data);
+        setDone(true);
+      } else {
+        setError(data.error || 'Submission failed');
+      }
     } catch {
       setError('Network error — please try again');
     }
     setSubmitting(false);
   }
 
+  const cardStyle: React.CSSProperties = {
+    background: '#fff', border: '1px solid #dadce0', borderRadius: 8, padding: '22px 24px',
+    boxShadow: '0 1px 2px rgba(60,64,67,0.08)',
+  };
+  const labelStyle: React.CSSProperties = { display: 'block', fontSize: 16, color: '#202124', marginBottom: 12, fontWeight: 500 };
+  const inputStyle: React.CSSProperties = {
+    width: '100%', padding: '10px 2px', fontSize: 15, color: '#202124', background: 'transparent',
+    border: 'none', borderBottom: '1px solid #dadce0', outline: 'none',
+  };
+
   if (loading) return (
-    <div className="min-h-[60vh] flex items-center justify-center">
-      <i className="fas fa-spinner fa-spin text-qsis text-2xl"></i>
+    <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f0f2f5' }}>
+      <i className="fas fa-spinner fa-spin" style={{ color: theme.accent, fontSize: 26 }}></i>
     </div>
   );
 
   if (notFound || !form) return (
-    <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
-      <i className="fas fa-exclamation-triangle text-yellow-400 text-4xl mb-4"></i>
-      <h2 className="text-lg font-bold text-dark-text mb-2">Form not found</h2>
-      <p className="text-sm text-dark-text2 max-w-md">This certificate form link is invalid or the form was removed by its organizer.</p>
-      <Link href="/studio/certificates" className="text-qsis text-sm hover:underline no-underline mt-3"><i className="fas fa-arrow-left mr-1"></i>Certificate Studio</Link>
+    <div style={{ minHeight: '80vh', background: '#f0f2f5', padding: '48px 16px' }}>
+      <div style={{ ...cardStyle, maxWidth: 640, margin: '0 auto', textAlign: 'center' }}>
+        <i className="fas fa-exclamation-triangle" style={{ color: '#f9ab00', fontSize: 36, marginBottom: 12, display: 'block' }}></i>
+        <h2 style={{ fontSize: 20, fontWeight: 700, color: '#202124', margin: '0 0 8px' }}>{t.notFound}</h2>
+        <p style={{ fontSize: 14, color: '#5f6368' }}>{t.notFoundBody}</p>
+        <Link href="/studio/certificates" style={{ color: theme.accent, fontSize: 14, textDecoration: 'none', display: 'inline-block', marginTop: 12 }}>
+          <i className="fas fa-arrow-left" style={{ marginRight: 6 }}></i>Certificate Studio
+        </Link>
+      </div>
     </div>
   );
 
-  return (
-    <div className="min-h-screen py-8 px-4">
-      <div className="max-w-xl mx-auto">
-        <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-6">
-          <h1 className="text-lg font-bold text-dark-text flex items-center gap-2">
-            <i className="fas fa-wpforms text-qsis"></i>{form.title}
-          </h1>
-          {form.description && <p className="text-xs text-dark-text2 mt-1.5 whitespace-pre-wrap">{form.description}</p>}
-          {form.eventName && (
-            <p className="mt-2"><span className="text-[0.65rem] font-bold px-2 py-1 rounded-full bg-qsis/15 text-qsis"><i className="fas fa-calendar-check mr-1"></i>{form.eventName}</span></p>
-          )}
+  const closedMsg = !form.enabled
+    ? form.closedReason === 'max' ? t.closedMax
+      : form.closedReason === 'time' ? t.closedTime
+        : t.closedDisabled
+    : null;
 
-          {!form.enabled ? (
-            <div className="mt-6 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4 text-center">
-              <i className="fas fa-lock text-yellow-400 text-xl mb-2 block"></i>
-              <p className="text-sm text-dark-text font-semibold">This form is currently closed</p>
-              <p className="text-xs text-dark-text2 mt-1">The organizer has disabled this form. Please check back later.</p>
-            </div>
-          ) : done ? (
-            <div className="mt-6 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5 text-center">
-              <i className="fas fa-check-circle text-emerald-400 text-2xl mb-2 block"></i>
-              <p className="text-sm text-dark-text font-semibold">Request submitted successfully</p>
-              <p className="text-xs text-dark-text2 mt-1">Thank you! The organizer will review your submission — once accepted, your certificate will be issued.</p>
-              <button onClick={() => { setDone(false); setValues({}); }}
-                className="mt-4 px-4 py-2 rounded-lg bg-qsis text-white text-sm font-semibold hover:opacity-90 transition cursor-pointer border-none">
-                Submit another response
-              </button>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-              {form.fields.map(f => (
-                <div key={f.key}>
-                  <label className={labelCls}>{f.label}{f.required && <span className="text-red-400"> *</span>}</label>
-                  {f.type === 'department' ? (
-                    <DepartmentField value={typeof values[f.key] === 'string' ? values[f.key] as string : ''} onChange={v => setVal(f.key, v)} placeholder={f.placeholder} required={f.required} />
-                  ) : f.type === 'textarea' ? (
-                    <textarea rows={4} value={String(values[f.key] || '')} required={f.required} placeholder={f.placeholder}
-                      onChange={e => setVal(f.key, e.target.value)} className={inputCls + ' resize-y'} />
-                  ) : f.type === 'select' ? (
-                    <select value={String(values[f.key] || '')} required={f.required} onChange={e => setVal(f.key, e.target.value)} className={inputCls}>
-                      <option value="">Select…</option>
-                      {(f.options || []).map(o => <option key={o} value={o}>{o}</option>)}
-                    </select>
-                  ) : f.type === 'checkbox' ? (
-                    <label className="flex items-center gap-2 text-sm text-dark-text cursor-pointer">
-                      <input type="checkbox" checked={values[f.key] === true} required={f.required}
-                        onChange={e => setVal(f.key, e.target.checked)} className="accent-qsis w-4 h-4" />
-                      <span>{f.placeholder || 'Yes'}</span>
-                    </label>
-                  ) : (
-                    <input type={f.type === 'number' ? 'number' : f.type === 'email' ? 'email' : f.type === 'tel' ? 'tel' : f.type === 'date' ? 'date' : 'text'}
-                      value={String(values[f.key] || '')} required={f.required} placeholder={f.placeholder}
-                      onChange={e => setVal(f.key, e.target.value)} className={inputCls} />
-                  )}
+  const showResult = isQuiz && result?.showResult && typeof result?.score === 'number';
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#f0f2f5', padding: '28px 16px 64px', fontFamily: "Roboto, 'Segoe UI', Arial, sans-serif" }}>
+      <div style={{ maxWidth: 720, margin: '0 auto' }}>
+        {/* Header card (Google-Form style) */}
+        <div style={{ ...cardStyle, padding: 0, overflow: 'hidden', marginBottom: 14 }}>
+          <div style={{ height: 10, background: theme.accent }}></div>
+          <div style={{ padding: '24px 26px 20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                {form.publisher?.logoUrl && (
+                  <img src={form.publisher.logoUrl} alt="" style={{ width: 52, height: 52, objectFit: 'contain', borderRadius: 10, border: '1px solid #e8eaed', background: '#fff', padding: 4 }} />
+                )}
+                <div style={{ minWidth: 0 }}>
+                  <p style={{ margin: 0, fontSize: 12, color: '#5f6368' }}>{t.publishedBy}</p>
+                  <p style={{ margin: '1px 0 0', fontSize: 16, fontWeight: 700, color: '#202124', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{form.publisher?.name || 'IIUC-ARMS'}</p>
                 </div>
-              ))}
-              {error && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{error}</p>}
-              <button type="submit" disabled={submitting}
-                className="w-full px-6 py-3 bg-qsis text-white rounded-lg text-sm font-bold hover:opacity-90 transition disabled:opacity-50 cursor-pointer border-none">
-                {submitting ? <><i className="fas fa-spinner fa-spin mr-1"></i>Submitting…</> : <><i className="fas fa-paper-plane mr-1"></i>Submit Certificate Request</>}
-              </button>
-              <p className="text-[0.62rem] text-dark-text3 text-center">Submissions are reviewed by the organizer before a certificate is issued.</p>
-            </form>
-          )}
+              </div>
+              {showLangToggle && (
+                <div style={{ display: 'flex', border: '1px solid #dadce0', borderRadius: 999, overflow: 'hidden' }}>
+                  <button type="button" onClick={() => setLang('en')}
+                    style={{ padding: '5px 14px', fontSize: 12, fontWeight: 700, border: 'none', cursor: 'pointer', background: lang === 'en' ? theme.accent : '#fff', color: lang === 'en' ? '#fff' : theme.accent }}>
+                    English
+                  </button>
+                  <button type="button" onClick={() => setLang('bn')}
+                    style={{ padding: '5px 14px', fontSize: 12, fontWeight: 700, border: 'none', cursor: 'pointer', background: lang === 'bn' ? theme.accent : '#fff', color: lang === 'bn' ? '#fff' : theme.accent }}>
+                    বাংলা
+                  </button>
+                </div>
+              )}
+            </div>
+            <h1 style={{ fontSize: 30, fontWeight: 400, color: '#202124', margin: '18px 0 6px', lineHeight: 1.25 }}>{form.title}</h1>
+            {form.description && <p style={{ fontSize: 14, color: '#5f6368', margin: '0 0 6px', whiteSpace: 'pre-wrap' }}>{form.description}</p>}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+              {form.eventName && (
+                <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 12px', borderRadius: 999, color: theme.accent, background: theme.soft }}>
+                  <i className="fas fa-calendar-check" style={{ marginRight: 5 }}></i>{form.eventName}
+                </span>
+              )}
+              {isQuiz && (
+                <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 12px', borderRadius: 999, color: '#6d28d9', background: '#ede9fe' }}>
+                  <i className="fas fa-circle-question" style={{ marginRight: 5 }}></i>Quiz{form.passPercent != null ? ` · ${lang === 'bn' ? 'পাশ' : 'Pass'} ${form.passPercent}%` : ''}
+                </span>
+              )}
+            </div>
+            <p style={{ fontSize: 12, color: '#d93025', margin: '12px 0 0' }}>{t.requiredNote}</p>
+          </div>
         </div>
+
+        {closedMsg ? (
+          <div style={{ ...cardStyle, textAlign: 'center', padding: '36px 24px' }}>
+            <i className="fas fa-lock" style={{ color: '#f9ab00', fontSize: 30, display: 'block', marginBottom: 12 }}></i>
+            <p style={{ fontSize: 17, fontWeight: 600, color: '#202124', margin: '0 0 6px' }}>{t.closedDisabled}</p>
+            <p style={{ fontSize: 14, color: '#5f6368', margin: 0 }}>{closedMsg}</p>
+          </div>
+        ) : done ? (
+          <div style={{ ...cardStyle, textAlign: 'center', padding: '36px 24px' }}>
+            {showResult ? (
+              <>
+                <p style={{ fontSize: 13, letterSpacing: 2, textTransform: 'uppercase', color: '#5f6368', margin: '0 0 6px' }}>{t.score}</p>
+                <p style={{ fontSize: 56, fontWeight: 800, color: result.passed === false ? '#d93025' : theme.accent, margin: '0 0 4px', lineHeight: 1 }}>{result.score}%</p>
+                <p style={{ fontSize: 14, color: '#5f6368', margin: '0 0 10px' }}>{result.correctCount} / {result.totalQuestions} {t.correct}</p>
+                {result.passed !== null && result.passed !== undefined && (
+                  <span style={{ display: 'inline-block', fontSize: 13, fontWeight: 700, padding: '5px 16px', borderRadius: 999, color: '#fff', background: result.passed ? '#188038' : '#d93025' }}>
+                    {result.passed ? t.passed : t.failed}
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <i className="fas fa-circle-check" style={{ color: '#188038', fontSize: 44, display: 'block', marginBottom: 12 }}></i>
+                <p style={{ fontSize: 19, fontWeight: 600, color: '#202124', margin: '0 0 8px' }}>{t.submittedTitle}</p>
+                <p style={{ fontSize: 14, color: '#5f6368', margin: 0 }}>{t.submittedBody}</p>
+              </>
+            )}
+            <div style={{ marginTop: 20 }}>
+              <button onClick={() => { setDone(false); setResult(null); setValues({}); }}
+                style={{ padding: '10px 22px', borderRadius: 6, border: 'none', background: theme.accent, color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+                {t.another}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {form.fields.map(f => (
+              <div key={f.key} style={cardStyle}>
+                <label style={labelStyle}>
+                  {fieldLabel(f, lang)}
+                  {f.required && <span style={{ color: '#d93025' }}> *</span>}
+                </label>
+                {f.type === 'department' ? (
+                  <DepartmentField value={typeof values[f.key] === 'string' ? values[f.key] as string : ''} onChange={v => setVal(f.key, v)} placeholder={t.searchDept} required={f.required} accent={theme.accent} />
+                ) : f.type === 'textarea' ? (
+                  <textarea rows={4} value={String(values[f.key] || '')} required={f.required} placeholder={f.placeholder}
+                    onChange={e => setVal(f.key, e.target.value)}
+                    style={{ ...inputStyle, resize: 'vertical', border: '1px solid #dadce0', borderRadius: 6, padding: '10px 12px' }} />
+                ) : f.type === 'select' ? (
+                  <select value={String(values[f.key] || '')} required={f.required} onChange={e => setVal(f.key, e.target.value)}
+                    style={{ ...inputStyle, cursor: 'pointer' }}>
+                    <option value="">{t.select}</option>
+                    {(f.options || []).map(o => <option key={o} value={o}>{o}</option>)}
+                  </select>
+                ) : f.type === 'radio' ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {(f.options || []).map(o => (
+                      <label key={o} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, color: '#202124', cursor: 'pointer' }}>
+                        <input type="radio" name={f.key} checked={values[f.key] === o} required={f.required}
+                          onChange={() => setVal(f.key, o)} style={{ accentColor: theme.accent, width: 17, height: 17 }} />
+                        {o}
+                      </label>
+                    ))}
+                  </div>
+                ) : f.type === 'checkbox' ? (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, color: '#202124', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={values[f.key] === true} required={f.required}
+                      onChange={e => setVal(f.key, e.target.checked)} style={{ accentColor: theme.accent, width: 17, height: 17 }} />
+                    {f.placeholder || 'Yes'}
+                  </label>
+                ) : (
+                  <input type={f.type === 'number' ? 'number' : f.type === 'email' ? 'email' : f.type === 'tel' ? 'tel' : f.type === 'date' ? 'date' : 'text'}
+                    value={String(values[f.key] || '')} required={f.required} placeholder={f.placeholder}
+                    onChange={e => setVal(f.key, e.target.value)} style={inputStyle} />
+                )}
+              </div>
+            ))}
+
+            {error && (
+              <p style={{ fontSize: 13, color: '#d93025', background: '#fce8e6', border: '1px solid #f2b8b5', borderRadius: 8, padding: '10px 14px', margin: 0 }}>{error}</p>
+            )}
+
+            <div>
+              <button type="submit" disabled={submitting}
+                style={{ padding: '11px 28px', borderRadius: 6, border: 'none', background: theme.accent, color: '#fff', fontSize: 14, fontWeight: 600, cursor: submitting ? 'wait' : 'pointer', opacity: submitting ? 0.6 : 1 }}>
+                {submitting ? <><i className="fas fa-spinner fa-spin" style={{ marginRight: 8 }}></i>…</> : (form.submitButtonText || t.submitDefault)}
+              </button>
+              <p style={{ fontSize: 12, color: '#5f6368', marginTop: 10 }}>{t.reviewed}</p>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAppStore } from '@/lib/store';
+import CertFormBuilder from '@/components/certificates/CertFormBuilder';
 
 const ORG_TYPES = [
   { value: 'batch', label: 'Batch', icon: 'fas fa-graduation-cap' },
@@ -148,6 +149,10 @@ export default function CertificateStudioPage() {
           ))}
         </div>
       )}
+
+      <div className="mt-8">
+        <CertFormBuilder kind="standalone" />
+      </div>
 
       {showCreate && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setShowCreate(false)}>
