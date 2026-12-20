@@ -3,6 +3,7 @@ import { getUserEmail } from '@/lib/get-user';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { normalizeUniversityId } from '@/lib/utils';
 import { formatPersonName } from '@/lib/name-format';
+import { getStudioOrgRole, canManageStudioOrg, canAdministerStudioOrg } from '@/lib/studio-org-access';
 
 function generateCertId(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     }
 
     const email = await getUserEmail(req);
-    if (!email || org.createdBy !== email) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    if (!email || !canManageStudioOrg(await getStudioOrgRole(org, email))) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     const requests = await prisma.certificateFormRequest.findMany({
       where: { kind: 'studio', orgSlug: slug },
       orderBy: { createdAt: 'desc' },
@@ -109,7 +110,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
     const { prisma } = await import('@/lib/prisma');
     const org = await prisma.studioOrganization.findUnique({ where: { slug } });
     if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
-    if (org.createdBy !== email) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    if (!canManageStudioOrg(await getStudioOrgRole(org, email))) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
 
     const body = await req.json().catch(() => ({}));
     const id = String(body?.id || '');

@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import Link from 'next/link';
 import { downloadCertPDF, generateBulkCertPDF, CertPDFData } from '@/lib/club-cert-pdf';
-import { CertSignatory, CertTheme, DEFAULT_THEME, THEME_PRESETS } from '@/lib/cert-theme';
+import { CertSignatory, CertTheme, DEFAULT_THEME } from '@/lib/cert-theme';
 import { useAppStore } from '@/lib/store';
-import CertDesignPanel from '@/components/studio/CertDesignPanel';
+import type { TemplateCertificateHandle } from '@/components/certificates/TemplateCertificate';
 import TemplateCertificate from '@/components/certificates/TemplateCertificate';
 import { parseSpreadsheetFile, mapCertificateRows, downloadCsvTemplate } from '@/lib/spreadsheet';
+import CertFormBuilder from '@/components/certificates/CertFormBuilder';
 import { normalizeUniversityId } from '@/lib/utils';
 
 interface CertRow {
@@ -33,12 +34,11 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
   const [org, setOrg] = useState<any>(null);
   const [certs, setCerts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'issue' | 'issued' | 'requests'>('issue');
+  const [tab, setTab] = useState<'issue' | 'issued' | 'requests' | 'team'>('issue');
   const [search, setSearch] = useState('');
 
   const [rows, setRows] = useState<CertRow[]>([{ memberName: '', universityId: '', department: '', session: '', post: '', eventName: '', servicePeriod: '' }]);
   const [signatories, setSignatories] = useState<CertSignatory[]>(defaultSignatories);
-  const [themes, setThemes] = useState<CertTheme[]>(THEME_PRESETS);
   const [selectedTheme, setSelectedTheme] = useState<CertTheme>(DEFAULT_THEME);
   const [issuing, setIssuing] = useState(false);
   const [issued, setIssued] = useState<any[]>([]);
@@ -57,6 +57,13 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
   const [formEnabled, setFormEnabled] = useState(false);
   const [importingFile, setImportingFile] = useState(false);
   const [importMsg, setImportMsg] = useState('');
+  const [members, setMembers] = useState<any[]>([]);
+  const [myRole, setMyRole] = useState<string | null>(null);
+  const [canAdminister, setCanAdminister] = useState(false);
+  const [newMemberEmail, setNewMemberEmail] = useState('');
+  const [newMemberRole, setNewMemberRole] = useState<'admin' | 'moderator'>('moderator');
+  const [builderEventId, setBuilderEventId] = useState('');
+  const [requestEventFilter, setRequestEventFilter] = useState('');
   const bulkFileRef = useRef<HTMLInputElement | null>(null);
   const sigFileRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -67,16 +74,15 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
     params.then(async p => {
       setSlug(p.slug);
       try {
-        const [orgRes, themesRes, themeRes, templatesRes, eventsRes, requestsRes] = await Promise.all([
+        const [orgRes, themeRes, templatesRes, eventsRes, requestsRes, membersRes] = await Promise.all([
           fetch(`/api/studio/certificates/orgs/${p.slug}`),
-          fetch('/api/clubs/themes'),
           fetch(`/api/studio/certificates/orgs/${p.slug}/theme`).catch(() => null),
           fetch('/api/certificates/templates').catch(() => null),
           fetch(`/api/studio/certificates/orgs/${p.slug}/events`).catch(() => null),
           fetch(`/api/studio/certificates/orgs/${p.slug}/requests`).catch(() => null),
+          fetch(`/api/studio/certificates/orgs/${p.slug}/members`).catch(() => null),
         ]);
         const orgData = await orgRes.json();
-        const themesData = await themesRes.json();
         setOrg(orgData.org);
         setCerts(orgData.org?.certificates || []);
         setSelectedTemplateId(orgData.org?.templateId || null);
@@ -84,7 +90,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
         if (templatesRes?.ok) { const td = await templatesRes.json(); if (Array.isArray(td.templates)) setTemplates(td.templates); }
         if (eventsRes?.ok) { const ed = await eventsRes.json(); if (Array.isArray(ed.events)) setEvents(ed.events); }
         if (requestsRes?.ok) { const rd = await requestsRes.json(); if (Array.isArray(rd.requests)) setRequests(rd.requests); }
-        if (themesData.themes) setThemes(themesData.themes);
+        if (membersRes?.ok) { const md = await membersRes.json(); if (Array.isArray(md.members)) setMembers(md.members); setMyRole(md.myRole || null); setCanAdminister(!!md.canAdminister); }
         if (themeRes && themeRes.ok) {
           const savedTheme = await themeRes.json();
           if (savedTheme.theme) {
@@ -132,23 +138,6 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
   function removeSignatory(i: number) {
     if (signatories.length <= 1) return;
     setSignatories(prev => prev.filter((_, idx) => idx !== i));
-  }
-
-  function handleDesignChange(next: CertTheme) {
-    setSelectedTheme(next);
-    try {
-      localStorage.setItem(`cert-design:${slug}`, JSON.stringify(next.design || {}));
-    } catch {}
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      try {
-        await fetch(`/api/studio/certificates/orgs/${slug}/theme`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ theme: next }),
-        });
-      } catch {}
-    }, 800);
   }
 
   async function saveOrgSettings(patch: { templateId?: string | null; formEnabled?: boolean }) {
@@ -306,12 +295,121 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
     eventName: selectedEventId ? (events.find(e => e.id === selectedEventId)?.title || '') : 'Event Name',
     servicePeriod: '2024-2025',
     organization: org?.name || slug,
-    organizationLogo: org?.logoUrl || '/arms-logo-icon.png',
+    organizationLogo: org?.logoUrl || '/qsis-logo.jpg',
     universityLogo: '/iiuc-logo.png',
     issuedBy: org?.name || slug,
     issuedAt: new Date().toISOString(),
     signatories: signatories.filter(sg => sg.name.trim()),
   });
+
+  async function loadMembers() {
+    try {
+      const res = await fetch(`/api/studio/certificates/orgs/${slug}/members`);
+      if (res.ok) { const d = await res.json(); setMembers(d.members || []); setMyRole(d.myRole || null); setCanAdminister(!!d.canAdminister); }
+    } catch {}
+  }
+
+  async function addMember() {
+    const email = newMemberEmail.trim().toLowerCase();
+    if (!email) return;
+    try {
+      const res = await fetch(`/api/studio/certificates/orgs/${slug}/members`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, role: newMemberRole }),
+      });
+      const d = await res.json();
+      if (d.success) { setNewMemberEmail(''); await loadMembers(); }
+      else alert(d.error || 'Failed to add member');
+    } catch { alert('Network error'); }
+  }
+
+  async function changeMemberRole(email: string, role: 'admin' | 'moderator') {
+    try {
+      const res = await fetch(`/api/studio/certificates/orgs/${slug}/members`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, role }),
+      });
+      const d = await res.json();
+      if (d.success) setMembers(prev => prev.map(m => m.email === email ? { ...m, role: d.member.role } : m));
+      else alert(d.error || 'Failed to update role');
+    } catch { alert('Network error'); }
+  }
+
+  async function removeMember(email: string) {
+    if (!confirm(`Remove ${email} from this organization's team?`)) return;
+    try {
+      const res = await fetch(`/api/studio/certificates/orgs/${slug}/members?email=${encodeURIComponent(email)}`, { method: 'DELETE' });
+      const d = await res.json();
+      if (d.success) setMembers(prev => prev.filter(m => m.email !== email));
+      else alert(d.error || 'Failed to remove member');
+    } catch { alert('Network error'); }
+  }
+
+  const [logoUploading, setLogoUploading] = useState(false);
+  const orgLogoRef = useRef<HTMLInputElement | null>(null);
+  const htmlCertRef = useRef<TemplateCertificateHandle | null>(null);
+  const htmlDownloadingRef = useRef(false);
+  const [htmlQueue, setHtmlQueue] = useState<any[]>([]);
+
+  async function handleOrgLogo(file?: File | null) {
+    if (!file) return;
+    setLogoUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('logo', file);
+      const res = await fetch(`/api/studio/certificates/orgs/${slug}/logo`, { method: 'POST', body: fd });
+      const d = await res.json();
+      if (d.success && d.logoUrl) setOrg((o: any) => ({ ...(o || {}), logoUrl: d.logoUrl }));
+      else alert(d.error || 'Logo upload failed');
+    } catch { alert('Logo upload failed'); }
+    setLogoUploading(false);
+    if (orgLogoRef.current) orgLogoRef.current.value = '';
+  }
+
+  function htmlCertFromCert(cert: any) {
+    let sigs: any[] = [];
+    try { sigs = typeof cert.signatories === 'string' ? JSON.parse(cert.signatories) : (cert.signatories || []); } catch {}
+    if (!sigs || sigs.length === 0) sigs = signatories.filter(sg => sg.name.trim());
+    return {
+      certificateId: cert.certificateId,
+      memberName: cert.memberName,
+      universityId: cert.universityId,
+      department: cert.department,
+      session: cert.session || '',
+      post: cert.post || '',
+      eventName: cert.eventName || '',
+      servicePeriod: cert.servicePeriod || '',
+      organization: org?.name || slug,
+      organizationLogo: org?.logoUrl || '/qsis-logo.jpg',
+      universityLogo: '/iiuc-logo.png',
+      issuedBy: org?.name || slug,
+      issuedAt: cert.issuedAt || new Date().toISOString(),
+      signatories: sigs,
+    };
+  }
+
+  const downloadTemplateFor = (cert: any) => templates.find(t => t.id === (cert?.templateId || selectedTemplateId)) || null;
+
+  const htmlDownloadingRefState = htmlQueue[0] || null;
+  const htmlTemplateForQueue = htmlDownloadingRefState ? downloadTemplateFor(htmlDownloadingRefState) : null;
+
+  function downloadCertSmart(cert: any) {
+    if (downloadTemplateFor(cert)) setHtmlQueue(q => [...q, cert]);
+    else downloadCertPDF(toCertPDFData(cert));
+  }
+
+  // Sequentially render queued HTML-template certificates to PDF.
+  useEffect(() => {
+    const cert = htmlQueue[0];
+    if (!cert || !htmlCertRef.current || htmlDownloadingRef.current) return;
+    htmlDownloadingRef.current = true;
+    htmlCertRef.current.downloadPdf(`certificate-${cert.certificateId}.pdf`)
+      .catch(() => {})
+      .finally(() => {
+        htmlDownloadingRef.current = false;
+        setHtmlQueue(q => q.slice(1));
+      });
+  }, [htmlQueue, htmlTemplateForQueue]);
 
   async function handleIssue() {
     const valid = rows.filter(r => r.memberName.trim() && r.universityId.trim() && r.department.trim());
@@ -353,9 +451,20 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
 
   async function handleBulkDownload() {
     if (issued.length === 0) return;
+    if (issued.some(c => downloadTemplateFor(c))) { setHtmlQueue(q => [...q, ...issued]); return; }
     setGeneratingPdf(true);
     try {
       await generateBulkCertPDF(issued.map(toCertPDFData));
+    } catch { alert('PDF generation failed'); }
+    setGeneratingPdf(false);
+  }
+
+  async function handleBulkDownloadList(list: any[]) {
+    if (list.length === 0) return;
+    if (list.some(c => downloadTemplateFor(c))) { setHtmlQueue(q => [...q, ...list]); return; }
+    setGeneratingPdf(true);
+    try {
+      await generateBulkCertPDF(list.map(toCertPDFData));
     } catch { alert('PDF generation failed'); }
     setGeneratingPdf(false);
   }
@@ -405,7 +514,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
       eventName: cert.eventName || '',
       servicePeriod: cert.servicePeriod || '',
       clubName: org?.name || slug,
-      clubLogoUrl: org?.logoUrl || undefined,
+      clubLogoUrl: org?.logoUrl || '/qsis-logo.jpg',
       iiucLogoUrl: '/iiuc-logo.png',
       issuedBy: org?.name || slug,
       issuedAt: cert.issuedAt || new Date().toISOString(),
@@ -470,6 +579,10 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
             className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'requests' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
             <i className="fas fa-inbox mr-1.5"></i>Form Requests ({requests.filter((r: any) => r.status === 'pending').length} pending)
           </button>
+          <button onClick={() => setTab('team')}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'team' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
+            <i className="fas fa-users-gear mr-1.5"></i>Team ({members.length})
+          </button>
         </div>
 
         {/* ═══ ISSUE TAB ═══ */}
@@ -504,7 +617,11 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                   {events.map(ev => (
                     <span key={ev.id} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border ${selectedEventId === ev.id ? 'bg-qsis text-white border-qsis' : 'bg-dark-bg text-dark-text2 border-dark-border'}`}>
                       <button onClick={() => selectEvent(ev.id)} className="bg-transparent border-none text-inherit cursor-pointer font-semibold">{ev.title}{ev.eventDate ? ` · ${ev.eventDate}` : ''}</button>
-                      <button onClick={() => toggleEventForm(ev)} title={ev.formEnabled ? 'Public form OPEN for this event — click to close' : 'Open public form for this event'}
+                      <button onClick={() => { setBuilderEventId(ev.id); setTab('requests'); }} title="Build / manage this event's certificate form"
+                        className="bg-transparent border-none text-inherit cursor-pointer opacity-80 hover:opacity-100">
+                        <i className="fas fa-wpforms"></i>
+                      </button>
+                      <button onClick={() => toggleEventForm(ev)} title={ev.formEnabled ? 'Quick form OPEN for this event — click to close' : 'Open quick form for this event'}
                         className="bg-transparent border-none text-inherit cursor-pointer opacity-80 hover:opacity-100">
                         <i className={`fas ${ev.formEnabled ? 'fa-eye' : 'fa-eye-slash'}`}></i>
                       </button>
@@ -512,29 +629,6 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                   ))}
                 </div>
               )}
-            </div>
-
-            {/* Theme */}
-            <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
-              <h3 className="text-sm font-bold text-dark-text mb-1"><i className="fas fa-palette text-qsis mr-2"></i>Certificate Theme</h3>
-              <p className="text-[0.7rem] text-dark-text2 mb-3">Browse every preset theme and every public HTML design below — pick any of them for this organization.</p>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                {themes.map(theme => (
-                  <button key={theme.name} onClick={() => handleDesignChange(theme)}
-                    className={`p-3 rounded-xl border text-left transition-all text-xs ${
-                      selectedTheme.name === theme.name
-                        ? 'border-qsis bg-qsis/10 text-qsis'
-                        : 'border-dark-border bg-dark-bg text-dark-text2 hover:border-qsis/40'
-                    }`}>
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <div className="w-4 h-4 rounded-full border" style={{ backgroundColor: `rgb(${theme.colors.primary.join(',')})` }}></div>
-                      <div className="w-4 h-4 rounded-full border" style={{ backgroundColor: `rgb(${theme.colors.secondary.join(',')})` }}></div>
-                      <div className="w-4 h-4 rounded-full border" style={{ backgroundColor: `rgb(${theme.colors.background.join(',')})` }}></div>
-                    </div>
-                    <span className="font-semibold block">{theme.displayName}</span>
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* HTML template designs (from Certificate Designs) */}
@@ -546,6 +640,21 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                 </Link>
               </div>
               <p className="text-[0.7rem] text-dark-text2 mb-3">All designs you own, global defaults, and publicly published ones. Selecting one saves it for this organization and stamps it on new certificates. <Link href="/studio/certificates/templates" className="text-qsis hover:underline no-underline">Import or create a custom design</Link> in the design studio.</p>
+              <div className="flex items-center gap-3 rounded-xl border border-dark-border bg-dark-bg p-3 mb-3 flex-wrap">
+                <div className="w-12 h-12 rounded-xl border border-dark-border bg-white flex items-center justify-center overflow-hidden shrink-0">
+                  {org.logoUrl ? <img src={org.logoUrl} alt="" className="max-w-full max-h-full object-contain p-1" /> : <i className="fas fa-image text-dark-text3"></i>}
+                </div>
+                <div className="flex-1 min-w-[200px]">
+                  <p className="text-xs font-bold text-dark-text">Organization logo</p>
+                  <p className="text-[0.68rem] text-dark-text2">{org.logoUrl ? 'Your logo is printed on certificates using this design.' : 'No logo yet — the QSIS club logo is shown by default. Upload your own organization logo to show it on certificates instead.'}</p>
+                </div>
+                <input ref={orgLogoRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
+                  onChange={e => handleOrgLogo(e.target.files?.[0])} />
+                <button onClick={() => orgLogoRef.current?.click()} disabled={logoUploading}
+                  className="px-3.5 py-2 bg-qsis text-white rounded-lg text-xs font-bold hover:opacity-90 transition disabled:opacity-50 cursor-pointer border-none shrink-0">
+                  {logoUploading ? <><i className="fas fa-spinner fa-spin mr-1"></i>Uploading…</> : <><i className="fas fa-upload mr-1"></i>{org.logoUrl ? 'Replace logo' : 'Upload logo'}</>}
+                </button>
+              </div>
               {templates.length === 0 ? (
                 <p className="text-xs text-dark-text2 py-4 text-center">No HTML designs yet. <Link href="/studio/certificates/templates" className="text-qsis hover:underline no-underline">Create or import one</Link> — published designs from other clubs/orgs will appear here too.</p>
               ) : (
@@ -578,8 +687,6 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
               )}
             </div>
 
-            {/* Design Customization */}
-            <CertDesignPanel theme={selectedTheme} onChange={handleDesignChange} />
 
             {/* Signatories */}
             <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
@@ -739,10 +846,11 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
         {/* ═══ FORM REQUESTS TAB ═══ */}
         {tab === 'requests' && (
           <div className="space-y-4">
+            <CertFormBuilder kind="studio" orgSlug={slug} presetEventId={builderEventId || undefined} />
             <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div>
-                  <h3 className="text-sm font-bold text-dark-text"><i className="fas fa-wpforms text-qsis mr-2"></i>Public Certificate Form (Google-Form style)</h3>
+                  <h3 className="text-sm font-bold text-dark-text"><i className="fas fa-bolt text-qsis mr-2"></i>Quick Form (fixed fields, org-level)</h3>
                   <p className="text-[0.7rem] text-dark-text2 mt-1 max-w-lg">
                     When enabled, anyone can fill the form and instantly request a certificate. Submissions stay <strong>pending</strong> here until you accept — accepted ones are issued and appear in the Issued list. When disabled, nobody can submit or generate.
                   </p>
@@ -771,14 +879,25 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
               <p className="text-[0.65rem] text-dark-text3 mt-2">Tip: open an event&apos;s form (eye icon in the Event section) to accept requests for that event only.</p>
             </div>
 
-            {requests.length === 0 ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              <label className="text-xs text-dark-text2 font-semibold">Filter by event:</label>
+              <select value={requestEventFilter} onChange={e => setRequestEventFilter(e.target.value)}
+                className="px-3 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-xs outline-none focus:border-qsis">
+                <option value="">All events</option>
+                {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
+                <option value="__legacy__">Quick form (no event)</option>
+              </select>
+              <span className="text-[0.7rem] text-dark-text3">{requests.filter((r: any) => !requestEventFilter || (requestEventFilter === '__legacy__' ? !r.eventId : r.eventId === requestEventFilter)).length} submission(s)</span>
+            </div>
+
+            {requests.filter((r: any) => !requestEventFilter || (requestEventFilter === '__legacy__' ? !r.eventId : r.eventId === requestEventFilter)).length === 0 ? (
               <div className="bg-dark-bg2 rounded-xl border border-dark-border p-12 text-center">
                 <i className="fas fa-inbox text-dark-text3 text-4xl mb-3 block"></i>
                 <p className="text-dark-text2 text-sm">No form submissions yet</p>
               </div>
             ) : (
               <div className="space-y-3">
-                {requests.map((r: any) => (
+                {requests.filter((r: any) => !requestEventFilter || (requestEventFilter === '__legacy__' ? !r.eventId : r.eventId === requestEventFilter)).map((r: any) => (
                   <div key={r.id} className="bg-dark-bg2 border border-dark-border rounded-xl p-4">
                     <div className="flex items-start justify-between gap-3 flex-wrap">
                       <div className="min-w-0 flex-1">
@@ -791,6 +910,20 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                           Submitted {new Date(r.createdAt).toLocaleString()}
                           {r.status === 'issued' && r.certificateId ? <> · Issued as <span className="font-mono text-qsis">{r.certificateId}</span></> : null}
                         </p>
+                        {r.values && (() => {
+                          let vals: Record<string, unknown> = {};
+                          try { vals = JSON.parse(r.values); } catch {}
+                          const entries = Object.entries(vals).filter(([, v]) => v !== '' && v !== false);
+                          return entries.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                              {entries.map(([k, v]) => (
+                                <span key={k} className="text-[0.65rem] px-2 py-1 rounded-full bg-dark-bg border border-dark-border text-dark-text2">
+                                  <span className="font-semibold text-dark-text">{k}:</span> {String(v)}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null;
+                        })()}
                       </div>
                       <span className={`text-[0.65rem] font-bold px-2 py-1 rounded-full shrink-0 ${r.status === 'pending' ? 'bg-yellow-500/15 text-yellow-400' : r.status === 'issued' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
                         {r.status.toUpperCase()}
@@ -815,6 +948,83 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
           </div>
         )}
 
+        {/* ═══ TEAM TAB ═══ */}
+        {tab === 'team' && (
+          <div className="space-y-4">
+            <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
+              <h3 className="text-sm font-bold text-dark-text"><i className="fas fa-users-gear text-qsis mr-2"></i>Organization Team</h3>
+              <p className="text-[0.7rem] text-dark-text2 mt-1 max-w-xl">
+                Add admins/moderators by <strong>email</strong> — anyone added here can log in with that email and manage this organization&apos;s events, certificates and forms. <strong>Admins</strong> can also manage the team; <strong>moderators</strong> can issue certificates, build forms and review requests.
+              </p>
+              {myRole && (
+                <p className="mt-2"><span className="text-[0.68rem] font-bold px-2 py-1 rounded-full bg-qsis/15 text-qsis">Your role: {myRole.toUpperCase()}</span></p>
+              )}
+              {canAdminister ? (
+                <div className="flex flex-wrap gap-2 mt-4">
+                  <input type="email" value={newMemberEmail} onChange={e => setNewMemberEmail(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') addMember(); }}
+                    className="flex-1 min-w-[220px] px-3 py-2.5 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-sm outline-none focus:border-qsis"
+                    placeholder="colleague@email.com" />
+                  <select value={newMemberRole} onChange={e => setNewMemberRole(e.target.value as 'admin' | 'moderator')}
+                    className="px-3 py-2.5 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-sm outline-none focus:border-qsis">
+                    <option value="moderator">Moderator</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                  <button onClick={addMember}
+                    className="px-4 py-2.5 bg-qsis text-white rounded-lg text-sm font-bold hover:opacity-90 transition cursor-pointer border-none">
+                    <i className="fas fa-user-plus mr-1"></i>Add Member
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs text-dark-text3 mt-3"><i className="fas fa-info-circle mr-1"></i>Only the owner or an admin can add/remove team members.</p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              {members.map((m: any) => (
+                <div key={m.id || m.email} className="bg-dark-bg2 border border-dark-border rounded-xl p-4 flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-full bg-qsis/15 flex items-center justify-center shrink-0">
+                      <i className={`fas ${m.role === 'owner' ? 'fa-crown text-yellow-400' : m.role === 'admin' ? 'fa-shield-halved text-qsis' : 'fa-user text-dark-text2'} text-sm`}></i>
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-dark-text truncate">{m.email}</p>
+                      <p className="text-[0.65rem] text-dark-text3">
+                        {m.role === 'owner' ? 'Organization owner' : `Added by ${m.invitedBy || 'owner'}`}
+                        {m.createdAt ? ` · ${new Date(m.createdAt).toLocaleDateString()}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {m.role === 'owner' ? (
+                      <span className="text-[0.68rem] font-bold px-2.5 py-1.5 rounded-full bg-yellow-500/15 text-yellow-400"><i className="fas fa-crown mr-1"></i>OWNER</span>
+                    ) : canAdminister ? (
+                      <>
+                        <select value={m.role} onChange={e => changeMemberRole(m.email, e.target.value as 'admin' | 'moderator')}
+                          className="px-2.5 py-1.5 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-xs font-semibold outline-none focus:border-qsis cursor-pointer">
+                          <option value="moderator">Moderator</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                        <button onClick={() => removeMember(m.email)}
+                          className="px-3 py-1.5 rounded-lg bg-red-500/15 text-red-400 text-xs font-semibold hover:bg-red-500/25 transition cursor-pointer border-none">
+                          <i className="fas fa-user-minus mr-1"></i>Remove
+                        </button>
+                      </>
+                    ) : (
+                      <span className={`text-[0.68rem] font-bold px-2.5 py-1.5 rounded-full ${m.role === 'admin' ? 'bg-qsis/15 text-qsis' : 'bg-dark-bg3 text-dark-text2'}`}>{String(m.role).toUpperCase()}</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {members.length === 0 && (
+                <div className="bg-dark-bg2 rounded-xl border border-dark-border p-10 text-center">
+                  <p className="text-dark-text2 text-sm">Loading team…</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* ═══ ISSUED TAB ═══ */}
         {tab === 'issued' && (
           <div className="space-y-4">
@@ -831,7 +1041,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                   className="px-3 py-2.5 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text2 text-xs font-semibold hover:text-qsis hover:border-qsis/40 transition cursor-pointer shrink-0">
                   <i className="fas fa-file-csv mr-1"></i>CSV ({filteredCerts.length})
                 </button>
-                <button onClick={async () => { if (filteredCerts.length) { setGeneratingPdf(true); try { await generateBulkCertPDF(filteredCerts.map(toCertPDFData)); } catch { alert('PDF generation failed'); } setGeneratingPdf(false); } }}
+                <button onClick={() => handleBulkDownloadList(filteredCerts)}
                   disabled={generatingPdf || filteredCerts.length === 0}
                   className="px-3 py-2.5 rounded-lg bg-red-500/15 text-red-400 border border-red-500/30 text-xs font-semibold hover:bg-red-500/25 transition disabled:opacity-50 cursor-pointer shrink-0">
                   {generatingPdf ? <><i className="fas fa-spinner fa-spin mr-1"></i>…</> : <><i className="fas fa-file-pdf mr-1"></i>Bulk PDF ({filteredCerts.length})</>}
@@ -871,7 +1081,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                           className="w-8 h-8 flex items-center justify-center bg-qsis/15 text-qsis border border-qsis/30 rounded-lg hover:bg-qsis/25 transition no-underline">
                           <i className="fas fa-external-link-alt text-xs"></i>
                         </a>
-                        <button onClick={() => downloadCertPDF(toCertPDFData(cert))}
+                        <button onClick={() => downloadCertSmart(cert)}
                           className="w-8 h-8 flex items-center justify-center bg-red-500/15 text-red-400 border border-red-500/30 rounded-lg hover:bg-red-500/25 transition">
                           <i className="fas fa-file-pdf text-xs"></i>
                         </button>
@@ -934,6 +1144,18 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
             </div>
           </div>
         )}
+        {/* Hidden HTML-template renderer for PDF downloads */}
+        {htmlDownloadingRefState && htmlTemplateForQueue && (
+          <div style={{ position: 'fixed', left: -9999, top: 0, zIndex: -1 }} aria-hidden="true">
+            <TemplateCertificate
+              key={htmlTemplateForQueue.id + ':' + htmlDownloadingRefState.certificateId}
+              ref={htmlCertRef}
+              template={htmlTemplateForQueue}
+              cert={htmlCertFromCert(htmlDownloadingRefState)}
+            />
+          </div>
+        )}
+
         {/* ═══ EDIT CERTIFICATE ═══ */}
         {editingCert && (
           <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setEditingCert(null)}>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import CertFormBuilder from '@/components/certificates/CertFormBuilder';
 
 // Club admin/moderator panel for the public certificate form-fillup system.
 // Submissions stay pending until accepted here; accepting issues a real
@@ -122,6 +123,20 @@ export default function CertFormRequestsPanel({ slug }: { slug: string }) {
                     {new Date(r.createdAt).toLocaleString()}
                     {r.status === 'issued' && r.certificateId ? <> · Issued as <span className="font-mono text-qsis">{r.certificateId}</span></> : null}
                   </p>
+                  {r.values && (() => {
+                    let vals: Record<string, unknown> = {};
+                    try { vals = JSON.parse(r.values); } catch {}
+                    const entries = Object.entries(vals).filter(([, v]) => v !== '' && v !== false);
+                    return entries.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {entries.map(([k, v]) => (
+                          <span key={k} className="text-[0.65rem] px-2 py-1 rounded-full bg-dark-bg2 border border-dark-border text-dark-text2">
+                            <span className="font-semibold text-dark-text">{k}:</span> {String(v)}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null;
+                  })()}
                 </div>
                 <span className={`text-[0.65rem] font-bold px-2 py-1 rounded-full shrink-0 ${r.status === 'pending' ? 'bg-yellow-500/15 text-yellow-400' : r.status === 'issued' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
                   {String(r.status).toUpperCase()}
@@ -143,6 +158,10 @@ export default function CertFormRequestsPanel({ slug }: { slug: string }) {
           ))}
         </div>
       )}
+
+      <div className="mt-4">
+        <CertFormBuilder kind="club" clubSlug={slug} />
+      </div>
     </div>
   );
 }

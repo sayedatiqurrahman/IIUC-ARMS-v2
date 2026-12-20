@@ -385,6 +385,34 @@ async function main() {
   await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateFormRequest_kind_clubSlug_idx" ON "CertificateFormRequest"("kind", "clubSlug")`, 'CertificateFormRequest club idx');
   await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateFormRequest_kind_orgSlug_idx" ON "CertificateFormRequest"("kind", "orgSlug")`, 'CertificateFormRequest org idx');
   await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateFormRequest_status_idx" ON "CertificateFormRequest"("status")`, 'CertificateFormRequest status idx');
+  await safeExec(`ALTER TABLE "CertificateFormRequest" ADD COLUMN "formId" TEXT`, 'CertificateFormRequest.formId col');
+  await safeExec(`ALTER TABLE "CertificateFormRequest" ADD COLUMN "values" TEXT`, 'CertificateFormRequest.values col');
+
+  // ── CertificateForm table (admin-built Google-Form-style certificate forms) ──
+  await safeExec(`CREATE TABLE IF NOT EXISTS "CertificateForm" (
+    "id" TEXT NOT NULL PRIMARY KEY, "kind" TEXT NOT NULL,
+    "clubSlug" TEXT, "orgSlug" TEXT, "eventId" TEXT, "eventName" TEXT,
+    "title" TEXT NOT NULL, "description" TEXT,
+    "publicSlug" TEXT NOT NULL UNIQUE,
+    "isEnabled" INTEGER NOT NULL DEFAULT 1,
+    "fields" TEXT NOT NULL, "createdBy" TEXT NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`, 'CertificateForm table');
+  await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateForm_kind_clubSlug_idx" ON "CertificateForm"("kind", "clubSlug")`, 'CertificateForm club idx');
+  await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateForm_kind_orgSlug_idx" ON "CertificateForm"("kind", "orgSlug")`, 'CertificateForm org idx');
+  await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateForm_createdBy_idx" ON "CertificateForm"("createdBy")`, 'CertificateForm createdBy idx');
+
+  // ── StudioOrgMember table (org admins/moderators by email) ──
+  await safeExec(`CREATE TABLE IF NOT EXISTS "StudioOrgMember" (
+    "id" TEXT NOT NULL PRIMARY KEY, "orgId" TEXT NOT NULL, "email" TEXT NOT NULL,
+    "role" TEXT NOT NULL DEFAULT 'moderator', "invitedBy" TEXT NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "StudioOrgMember_orgId_fkey" FOREIGN KEY ("orgId") REFERENCES "StudioOrganization"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`, 'StudioOrgMember table');
+  await safeExec(`CREATE UNIQUE INDEX IF NOT EXISTS "StudioOrgMember_orgId_email_key" ON "StudioOrgMember"("orgId", "email")`, 'StudioOrgMember unique');
+  await safeExec(`CREATE INDEX IF NOT EXISTS "StudioOrgMember_email_idx" ON "StudioOrgMember"("email")`, 'StudioOrgMember email idx');
 
   // ── ContributorCertificate table (auto-generated GitHub performance certs) ──
   await safeExec(`CREATE TABLE IF NOT EXISTS "ContributorCertificate" (

@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserEmail } from '@/lib/get-user';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { getStudioOrgRole, canManageStudioOrg, canAdministerStudioOrg } from '@/lib/studio-org-access';
 
 async function ownerOrg(slug: string, email: string | null) {
   const { prisma } = await import('@/lib/prisma');
   const org = await prisma.studioOrganization.findUnique({ where: { slug } });
   if (!org) return { error: 'Organization not found', status: 404 as const };
-  if (!email || org.createdBy !== email) return { error: 'Not authorized', status: 403 as const };
+  if (!email || !canManageStudioOrg(await getStudioOrgRole(org, email))) return { error: 'Not authorized', status: 403 as const };
   return { org };
 }
 

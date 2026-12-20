@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { getStudioOrgRole, canManageStudioOrg, canAdministerStudioOrg } from '@/lib/studio-org-access';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const rl = rateLimit(_req, RATE_LIMITS.faculty);
@@ -31,7 +32,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ slug
     const { prisma } = await import('@/lib/prisma');
     const org = await prisma.studioOrganization.findUnique({ where: { slug } });
     if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
-    if (org.createdBy !== email) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    if (!canAdministerStudioOrg(await getStudioOrgRole(org, email))) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
 
     const body = await req.json();
     const updateData: Record<string, any> = {};

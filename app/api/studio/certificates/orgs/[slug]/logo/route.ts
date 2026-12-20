@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserEmail } from '@/lib/get-user';
 import { rateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { getStudioOrgRole, canManageStudioOrg, canAdministerStudioOrg } from '@/lib/studio-org-access';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const rl = rateLimit(req, RATE_LIMITS.faculty);
@@ -14,7 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
 
     const org = await prisma.studioOrganization.findUnique({ where: { slug } });
     if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
-    if (org.createdBy !== email) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    if (!canManageStudioOrg(await getStudioOrgRole(org, email))) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
 
     const formData = await req.formData();
     const file = formData.get('logo') as File;

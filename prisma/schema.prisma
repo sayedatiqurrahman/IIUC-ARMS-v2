@@ -438,6 +438,7 @@ model StudioOrganization {
 
   certificates StudioCertificate[]
   events       StudioCertEvent[]
+  members      StudioOrgMember[]
 
   @@index([slug])
   @@index([createdBy])
@@ -532,6 +533,24 @@ model CertificateTemplate {
   @@index([ownerId])
 }
 
+// Organization team members added by email. The creator is the owner;
+// admins/moderators added here can log in and manage the organization's
+// events, certificates and forms (admins also manage the team itself).
+model StudioOrgMember {
+  id        String   @id @default(cuid())
+  orgId     String
+  email     String
+  role      String   @default("moderator") // admin | moderator
+  invitedBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org       StudioOrganization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, email])
+  @@index([email])
+}
+
 // Events created inside a Certificate Studio organization. Certificates
 // (directly issued or via accepted form-fillups) are grouped under an event.
 model StudioCertEvent {
@@ -569,6 +588,8 @@ model CertificateFormRequest {
   servicePeriod String?
   email         String?
   certificateId String?                   // set once approved & issued
+  formId        String?                   // CertificateForm this submission belongs to (custom builder forms)
+  values        String?                   // JSON: { fieldKey: submittedValue } for custom form fields
   reviewedBy    String?
   reviewedAt    DateTime?
   createdAt     DateTime @default(now())
@@ -577,6 +598,30 @@ model CertificateFormRequest {
   @@index([kind, clubSlug])
   @@index([kind, orgSlug])
   @@index([status])
+}
+
+// Admin-built certificate forms (Google-Form style). Each form has its own
+// unique public link (/forms/c/<publicSlug>), its own field schema, and its
+// own enable/disable switch. Submissions land in CertificateFormRequest.
+model CertificateForm {
+  id          String   @id @default(cuid())
+  kind        String                  // club | studio
+  clubSlug    String?
+  orgSlug     String?
+  eventId     String?                 // optional StudioCertEvent / ClubEvent id
+  eventName   String?
+  title       String
+  description String?
+  publicSlug  String   @unique        // unique public link slug
+  isEnabled   Boolean  @default(true)
+  fields      String                  // JSON: [{key,label,type,required,options?,placeholder?,mapTo?}]
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([kind, clubSlug])
+  @@index([kind, orgSlug])
+  @@index([createdBy])
 }
 
 // Gmail accounts connected via Google OAuth for sending mail through the Gmail

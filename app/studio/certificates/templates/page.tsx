@@ -15,8 +15,8 @@ import {
   parseVisualTheme,
   templateFileName,
 } from '@/lib/cert-template';
-import CertDesignPanel from '@/components/studio/CertDesignPanel';
-import { CertTheme, DEFAULT_THEME, THEME_PRESETS } from '@/lib/cert-theme';
+import VisualCertEditor from '@/components/certificates/VisualCertEditor';
+import { CertTheme, DEFAULT_THEME } from '@/lib/cert-theme';
 import TemplateCertificate from '@/components/certificates/TemplateCertificate';
 import GoogleFontSelect from '@/components/studio/GoogleFontSelect';
 import { downscaleImage } from '@/lib/image-upload';
@@ -97,6 +97,14 @@ export default function CertificateTemplatesPage() {
     [clubs, previewClubSlug],
   );
 
+  const isOtherIssuer = previewClubSlug === '__other__';
+  const previewOrgName = isOtherIssuer
+    ? (customIssuerName.trim() || 'Custom Issuer')
+    : (selectedClub?.name || 'QSIS Club');
+  const previewOrgLogo = isOtherIssuer
+    ? (customLogo || '/qsis-logo.jpg')
+    : (selectedClub?.logoUrl || '/qsis-logo.jpg');
+
   const previewCert = useMemo(() => ({
     certificateId: 'IIUC-TMPL-XKMR-B572',
     memberName: 'Sayed Atiqur Rahman',
@@ -106,12 +114,12 @@ export default function CertificateTemplatesPage() {
     post: 'Founder & Lead',
     eventName: 'Open Source Contribution',
     servicePeriod: 'Jan 2024 – Nov 2026',
-    organization: customIssuerName.trim() || selectedClub?.name || 'IIUC-ARMS',
-    organizationLogo: customLogo || selectedClub?.logoUrl || '/arms-logo-icon.png',
+    organization: previewOrgName,
+    organizationLogo: previewOrgLogo,
     organizationLogos: extraLogos,
     universityLogo: showUniLogo ? '/iiuc-logo.png' : '',
     nameFont: nameFont || 'Dynalight',
-    issuedBy: customIssuerName.trim() || selectedClub?.name || 'IIUC-ARMS',
+    issuedBy: previewOrgName,
     issuedAt: new Date().toISOString(),
     githubLogin: 'sayedatiqurrahman',
     githubUrl: 'https://github.com/sayedatiqurrahman',
@@ -121,8 +129,8 @@ export default function CertificateTemplatesPage() {
       firstContribution: '2024-01-15',
       lastContribution: '2026-11-01',
     },
-    signatories: [{ name: 'Sayed Atiqur Rahman', title: 'Founder', designation: customIssuerName.trim() || selectedClub?.name || 'IIUC-ARMS' }],
-  }), [selectedClub, customLogo, customIssuerName, extraLogos, showUniLogo, nameFont]);
+    signatories: [{ name: 'Sayed Atiqur Rahman', title: 'Founder', designation: previewOrgName }],
+  }), [selectedClub, previewOrgName, previewOrgLogo, extraLogos, showUniLogo, nameFont]);
 
   async function handlePreviewLogo(file?: File | null) {
     if (!file) return;
@@ -510,7 +518,7 @@ export default function CertificateTemplatesPage() {
                 Single file = markup + internal CSS + attribute guide.
               </span>
             </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className={visual ? "grid grid-cols-1 gap-4" : "grid grid-cols-1 lg:grid-cols-2 gap-4"}>
               <div className="space-y-3">
                 <div>
                   <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Design Name *</label>
@@ -538,58 +546,55 @@ export default function CertificateTemplatesPage() {
                   </select>
                 </div>
                 <div className="rounded-lg border border-dark-border bg-dark-bg p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-[0.68rem] text-dark-text2 font-semibold">Preview as club</label>
-                    {customLogo && (
-                      <button
-                        type="button"
-                        onClick={() => setCustomLogo('')}
-                        className="text-[0.62rem] text-qsis hover:underline cursor-pointer bg-transparent border-none"
-                      >
-                        Clear custom logo
-                      </button>
-                    )}
-                  </div>
+                  <label className="text-[0.68rem] text-dark-text2 font-semibold">Preview as organization</label>
                   <div className="flex items-center gap-2 mt-2">
                     <select
                       value={previewClubSlug}
                       onChange={e => setPreviewClubSlug(e.target.value)}
                       className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-[0.72rem] outline-none focus:border-qsis"
                     >
-                      <option value="">IIUC-ARMS (default)</option>
+                      <option value="">QSIS Club (default organization)</option>
                       {clubs.map((c: any) => (
                         <option key={c.slug} value={c.slug}>{c.name}</option>
                       ))}
+                      <option value="__other__">Other (custom issuer)…</option>
                     </select>
-                    <div className="w-10 h-10 rounded-lg border border-dark-border bg-white flex items-center justify-center overflow-hidden shrink-0">
+                    <div className="w-10 h-10 rounded-lg border border-dark-border bg-white flex items-center justify-center overflow-hidden shrink-0" title={previewOrgName}>
                       <img src={previewCert.organizationLogo} alt="" className="max-w-full max-h-full object-contain p-0.5" />
                     </div>
-                    <label className="shrink-0 px-2.5 py-2 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer">
-                      <i className="fas fa-upload mr-1"></i>Logo
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        className="hidden"
-                        onChange={e => {
-                          handlePreviewLogo(e.target.files?.[0]);
-                          e.currentTarget.value = '';
-                        }}
-                      />
-                    </label>
                   </div>
-                  <p className="text-[0.6rem] text-dark-text3 mt-1.5">
-                    Club name and logo load from the club page. Upload a custom logo to preview a different issuer.
-                  </p>
-                  <div className="mt-3">
-                    <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Custom issuer name (non-club issuers, e.g. a batch)</label>
-                    <input type="text" value={customIssuerName} onChange={e => setCustomIssuerName(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-[0.75rem] outline-none focus:border-qsis"
-                      placeholder="e.g. CSE Batch 2024 · Ramadan Grand Iftar" />
-                    <label className="flex items-center gap-2 text-[0.72rem] text-dark-text2 mt-2 cursor-pointer">
-                      <input type="checkbox" checked={showUniLogo} onChange={e => setShowUniLogo(e.target.checked)} className="accent-qsis" />
-                      <span>Include university (IIUC) logo — {'{{universityLogo}}'} (on by default)</span>
-                    </label>
-                  </div>
+                  {isOtherIssuer ? (
+                    <div className="mt-3 space-y-2">
+                      <div>
+                        <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Custom issuer name</label>
+                        <input type="text" value={customIssuerName} onChange={e => setCustomIssuerName(e.target.value)}
+                          className="w-full px-2.5 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-[0.75rem] outline-none focus:border-qsis"
+                          placeholder="e.g. CSE Batch 2024 · Ramadan Grand Iftar" />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <label className="shrink-0 px-2.5 py-2 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer">
+                          <i className="fas fa-upload mr-1"></i>{customLogo ? 'Replace logo' : 'Upload logo'}
+                          <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
+                            onChange={e => { handlePreviewLogo(e.target.files?.[0]); e.currentTarget.value = ''; }} />
+                        </label>
+                        {customLogo && (
+                          <button type="button" onClick={() => setCustomLogo('')}
+                            className="text-[0.62rem] text-qsis hover:underline cursor-pointer bg-transparent border-none">
+                            Clear custom logo
+                          </button>
+                        )}
+                        <span className="text-[0.62rem] text-dark-text3">Non-club issuers (batch, event committee…) — name + logo you give are used directly.</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[0.6rem] text-dark-text3 mt-1.5">
+                      Showing <span className="font-semibold text-dark-text2">{previewOrgName}</span> with its own logo — pick another club/org above, or <button type="button" onClick={() => setPreviewClubSlug('__other__')} className="text-qsis hover:underline cursor-pointer bg-transparent border-none p-0 text-[0.6rem]">Other</button> for a custom issuer.
+                    </p>
+                  )}
+                  <label className="flex items-center gap-2 text-[0.72rem] text-dark-text2 mt-3 cursor-pointer">
+                    <input type="checkbox" checked={showUniLogo} onChange={e => setShowUniLogo(e.target.checked)} className="accent-qsis" />
+                    <span>Include university (IIUC) logo — {'{{universityLogo}}'} (on by default)</span>
+                  </label>
                   <div className="mt-3">
                     <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Multi-club logos (shown serially in a bordered strip via {'{{organizationLogosHtml}}'})</label>
                     <label className="inline-flex px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer">
@@ -636,21 +641,7 @@ export default function CertificateTemplatesPage() {
                   </button>
                 </div>
                 {visual ? (
-                  <div className="space-y-3">
-                    <div>
-                      <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Start from a preset theme</label>
-                      <select value={visualTheme.name} onChange={e => { const t = THEME_PRESETS.find(x => x.name === e.target.value); if (t) setVisualTheme(t); }}
-                        className="w-full px-2.5 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-[0.75rem] outline-none focus:border-qsis">
-                        {THEME_PRESETS.map(t => <option key={t.name} value={t.name}>{t.displayName}</option>)}
-                      </select>
-                    </div>
-                    <button type="button" onClick={startBlankVisualTheme}
-                      className="w-full rounded-lg border border-dashed border-qsis/40 bg-qsis/5 px-3 py-2 text-[0.72rem] font-semibold text-qsis hover:bg-qsis/10 transition cursor-pointer">
-                      <i className="fas fa-file-circle-plus mr-1"></i>Start from a blank theme (QR + signatories + name/event/university placeholders pre-wired)
-                    </button>
-                    <CertDesignPanel theme={visualTheme} onChange={setVisualTheme} />
-                    <p className="text-[0.62rem] text-dark-text3">Canva-style free-hand editing: colors, titles, fonts, logos and signature style. Every placeholder ({'{{memberName}}'}, {'{{eventName}}'}, {'{{certificateId}}'}, {'{{signatoriesHtml}}'}, {'{{qrCode}}'}, issue dates, GitHub stats…) is auto-wired into the layout — empty ones hide themselves. The font you pick here auto-connects to {'{{nameFont}}'}. Saving generates a normal HTML template (with its visual settings embedded) that you can fine-tune in HTML + CSS mode, publish, and later reopen right here in the visual designer — published designs included.</p>
-                  </div>
+                  <VisualCertEditor theme={visualTheme} onChange={setVisualTheme} cert={previewCert} onBlank={startBlankVisualTheme} />
                 ) : singleFile ? (
                   <div>
                     <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">
@@ -706,7 +697,7 @@ export default function CertificateTemplatesPage() {
                   <span><i className="fas fa-globe text-emerald-400 mr-1"></i>Publish publicly — any club/org can browse &amp; use this design</span>
                 </label>
               </div>
-              <div className="rounded-2xl border border-dark-border bg-white p-3 overflow-hidden">
+              <div className={visual ? "hidden" : "rounded-2xl border border-dark-border bg-white p-3 overflow-hidden"}>
                 <TemplateCertificate template={{ html: effectiveHtml, css: effectiveCss }} cert={previewCert} />
               </div>
             </div>

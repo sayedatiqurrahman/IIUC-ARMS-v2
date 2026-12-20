@@ -1,0 +1,302 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import {
+  CertFormField, CERT_FORM_FIELD_TYPES, CERT_FORM_MAP_TARGETS,
+  defaultFormFields, parseFormFields,
+} from '@/lib/cert-form';
+
+// Google-Form-style certificate form builder.
+// Hierarchy: Organization/Club → Event → Form (unique public link) → Submissions.
+// A form can only be created under an existing event.
+
+interface Props {
+  kind: 'studio' | 'club';
+  orgSlug?: string;
+  clubSlug?: string;
+  presetEventId?: string;
+}
+
+const inputCls = 'w-full px-2.5 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-xs outline-none focus:border-qsis transition';
+const labelCls = 'text-[0.65rem] text-dark-text2 mb-1 block font-semibold';
+
+function keyFromLabel(label: string, idx: number): string {
+  const k = label.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 24);
+  return k || `field${idx + 1}`;
+}
+
+export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId }: Props) {
+  const [events, setEvents] = useState<{ id: string; title: string }[]>([]);
+  const [forms, setForms] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showEditor, setShowEditor] = useState(false);
+  const [editingSlug, setEditingSlug] = useState<string | null>(null);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [eventId, setEventId] = useState('');
+  const [fields, setFields] = useState<CertFormField[]>(defaultFormFields());
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  const listUrl = kind === 'studio'
+    ? `/api/certificates/forms?kind=studio&orgSlug=${orgSlug}`
+    : `/api/certificates/forms?kind=club&clubSlug=${clubSlug}`;
+  const eventsUrl = kind === 'studio'
+    ? `/api/studio/certificates/orgs/${orgSlug}/events`
+    : `/api/clubs/${clubSlug}/events`;
+
+  const load = useCallback(async () => {
+    try {
+      const [fRes, eRes] = await Promise.all([fetch(listUrl), fetch(eventsUrl)]);
+      if (fRes.ok) { const d = await fRes.json(); setForms(Array.isArray(d.forms) ? d.forms : []); }
+      if (eRes.ok) { const d = await eRes.json(); setEvents(Array.isArray(d.events) ? d.events.map((e: any) => ({ id: e.id, title: e.title })) : []); }
+    } catch {}
+    setLoading(false);
+  }, [listUrl, eventsUrl]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (presetEventId) setEventId(presetEventId); }, [presetEventId]);
+
+  function openCreate() {
+    setEditingSlug(null);
+    setTitle('');
+    setDescription('');
+    setEventId(presetEventId || '');
+    setFields(defaultFormFields());
+    setMsg('');
+    setShowEditor(true);
+  }
+
+  function openEdit(f: any) {
+    setEditingSlug(f.publicSlug);
+    setTitle(f.title || '');
+    setDescription(f.description || '');
+    setEventId(f.eventId || '');
+    setFields(parseFormFields(f.fields));
+    setMsg('');
+    setShowEditor(true);
+  }
+
+  function updateField(i: number, patch: Partial<CertFormField>) {
+    setFields(prev => prev.map((f, idx) => {
+      if (idx !== i) return f;
+      const next = { ...f, ...patch };
+      if (patch.label !== undefined && !editingSlug) next.key = keyFromLabel(next.label, i);
+      return next;
+    }));
+  }
+
+  function addField(type: CertFormField['type']) {
+    const label = type === 'department' ? 'Department' : type === 'email' ? 'Email' : type === 'date' ? 'Date' : 'New question';
+    setFields(prev => [...prev, {
+      key: keyFromLabel(label, prev.length),
+      label, type, required: false,
+      ...(type === 'department' ? { mapTo: 'department' } : {}),
+      ...(type === 'email' ? { mapTo: 'email' } : {}),
+    }]);
+  }
+
+  async function handleSave() {
+    if (!eventId) { setMsg('Select an event first — every form lives under an event.'); return; }
+    if (title.trim().length < 3) { setMsg('Give the form a title (min 3 characters).'); return; }
+    setSaving(true);
+    setMsg('');
+    try {
+      const payload: any = {
+        kind,
+        orgSlug: kind === 'studio' ? orgSlug : undefined,
+        clubSlug: kind === 'club' ? clubSlug : undefined,
+        title: title.trim(),
+        description: description.trim() || undefined,
+        eventId,
+        fields,
+      };
+      const res = editingSlug
+        ? await fetch(`/api/certificates/forms/${editingSlug}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+        : await fetch('/api/certificates/forms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setShowEditor(false);
+        await load();
+      } else {
+        setMsg(data.error || 'Failed to save form');
+      }
+    } catch {
+      setMsg('Network error');
+    }
+    setSaving(false);
+  }
+
+  async function toggleEnabled(f: any) {
+    try {
+      const res = await fetch(`/api/certificates/forms/${f.publicSlug}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isEnabled: !f.isEnabled }),
+      });
+      const data = await res.json();
+      if (data.success) setForms(prev => prev.map(x => x.publicSlug === f.publicSlug ? { ...x, isEnabled: data.form.isEnabled } : x));
+    } catch {}
+  }
+
+  async function handleDelete(f: any) {
+    if (!confirm(`Delete the form "${f.title}"? Its public link will stop working. Past submissions are kept.`)) return;
+    try {
+      await fetch(`/api/certificates/forms/${f.publicSlug}`, { method: 'DELETE' });
+      setForms(prev => prev.filter(x => x.publicSlug !== f.publicSlug));
+    } catch {}
+  }
+
+  const publicPath = (slug: string) => `/forms/c/${slug}`;
+  const absolute = (path: string) => `${typeof window !== 'undefined' ? window.location.origin : 'https://arms.iiuc.net'}${path}`;
+
+  return (
+    <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h3 className="text-sm font-bold text-dark-text"><i className="fas fa-wpforms text-qsis mr-2"></i>Certificate Forms <span className="text-dark-text3 font-semibold">(under events)</span></h3>
+          <p className="text-[0.7rem] text-dark-text2 mt-1 max-w-lg">
+            Google-Form style: first create an <strong>event</strong>, then build its certificate form with your own fields — text, email, number, date, dropdown, searchable department, checkbox. Each form gets a <strong>unique public link</strong> and is enabled/disabled separately.
+          </p>
+        </div>
+        <button onClick={openCreate}
+          className="px-4 py-2 bg-qsis text-white rounded-lg text-sm font-bold hover:opacity-90 transition cursor-pointer border-none shrink-0">
+          <i className="fas fa-plus mr-1"></i>New Form
+        </button>
+      </div>
+
+      {loading ? (
+        <p className="text-xs text-dark-text2 mt-4"><i className="fas fa-spinner fa-spin mr-1"></i>Loading forms…</p>
+      ) : events.length === 0 ? (
+        <div className="mt-4 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4 text-sm text-dark-text2">
+          <i className="fas fa-calendar-check text-yellow-400 mr-1"></i>
+          No events yet — forms live under an event. Create an event first (Event section above / on the club page), then come back to build its form.
+        </div>
+      ) : forms.length === 0 && !showEditor ? (
+        <p className="text-xs text-dark-text2 mt-4">No forms yet. Click <strong>New Form</strong>, pick the event, and add whatever fields you need.</p>
+      ) : (
+        <div className="space-y-2 mt-4">
+          {forms.map(f => (
+            <div key={f.id} className="bg-dark-bg border border-dark-border rounded-xl p-3">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-dark-text flex items-center gap-2 flex-wrap">
+                    {f.title}
+                    {f.eventName && <span className="text-[0.62rem] font-bold px-2 py-0.5 rounded-full bg-qsis/15 text-qsis"><i className="fas fa-calendar-check mr-1"></i>{f.eventName}</span>}
+                    <span className={`text-[0.62rem] font-bold px-2 py-0.5 rounded-full ${f.isEnabled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
+                      {f.isEnabled ? 'OPEN' : 'CLOSED'}
+                    </span>
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                    <code className="text-[0.66rem] bg-dark-bg2 border border-dark-border rounded-lg px-2 py-1 text-qsis select-all">{absolute(publicPath(f.publicSlug))}</code>
+                    <button onClick={() => { try { navigator.clipboard.writeText(absolute(publicPath(f.publicSlug))); } catch {} }}
+                      className="text-[0.68rem] text-dark-text2 hover:text-qsis bg-transparent border-none cursor-pointer"><i className="fas fa-copy mr-1"></i>Copy link</button>
+                    <a href={publicPath(f.publicSlug)} target="_blank" rel="noopener noreferrer" className="text-[0.68rem] text-qsis hover:underline no-underline"><i className="fas fa-external-link-alt mr-1"></i>Open</a>
+                    <span className="text-[0.68rem] text-dark-text3">{f.submissions ?? 0} submission(s) · {parseFormFields(f.fields).length} fields</span>
+                  </div>
+                </div>
+                <div className="flex gap-1.5 shrink-0">
+                  <button onClick={() => toggleEnabled(f)} title={f.isEnabled ? 'Close this form' : 'Open this form'}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer border-none ${f.isEnabled ? 'bg-red-500/15 text-red-400 hover:bg-red-500/25' : 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'}`}>
+                    <i className={`fas ${f.isEnabled ? 'fa-eye-slash' : 'fa-eye'} text-xs`}></i>
+                  </button>
+                  <button onClick={() => openEdit(f)} title="Edit fields"
+                    className="w-8 h-8 rounded-lg bg-dark-bg3 flex items-center justify-center text-dark-text2 hover:text-qsis transition cursor-pointer border-none">
+                    <i className="fas fa-edit text-xs"></i>
+                  </button>
+                  <button onClick={() => handleDelete(f)} title="Delete form"
+                    className="w-8 h-8 rounded-lg bg-dark-bg3 flex items-center justify-center text-dark-text2 hover:text-red-400 transition cursor-pointer border-none">
+                    <i className="fas fa-trash text-xs"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {showEditor && (
+        <div className="mt-4 rounded-xl border border-qsis/40 bg-dark-bg p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="text-sm font-bold text-dark-text">{editingSlug ? 'Edit Form' : 'New Certificate Form'}</h4>
+            <button onClick={() => setShowEditor(false)} className="text-dark-text3 hover:text-dark-text bg-transparent border-none cursor-pointer"><i className="fas fa-times"></i></button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Event * <span className="text-dark-text3">(forms live under an event)</span></label>
+              <select value={eventId} onChange={e => setEventId(e.target.value)} className={inputCls}>
+                <option value="">Select event…</option>
+                {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Form title *</label>
+              <input value={title} onChange={e => setTitle(e.target.value)} className={inputCls} placeholder="e.g. Ramadan Grand Iftar — Certificate Request" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={labelCls}>Description (optional, shown on the public form)</label>
+              <input value={description} onChange={e => setDescription(e.target.value)} className={inputCls} placeholder="Fill your details to receive your certificate…" />
+            </div>
+          </div>
+
+          <div>
+            <label className={labelCls}>Form fields</label>
+            <div className="space-y-2">
+              {fields.map((f, i) => (
+                <div key={i} className="rounded-lg border border-dark-border bg-dark-bg2 p-2.5">
+                  <div className="grid grid-cols-2 md:grid-cols-[1.4fr_1fr_auto] gap-2">
+                    <input value={f.label} onChange={e => updateField(i, { label: e.target.value })} className={inputCls} placeholder="Question label" />
+                    <select value={f.type} onChange={e => updateField(i, { type: e.target.value as CertFormField['type'] })} className={inputCls}>
+                      {CERT_FORM_FIELD_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                    </select>
+                    <button onClick={() => setFields(prev => prev.filter((_, j) => j !== i))} disabled={fields.length <= 1}
+                      className="w-9 h-9 rounded-lg bg-dark-bg3 flex items-center justify-center text-red-400 hover:text-red-300 transition cursor-pointer border-none disabled:opacity-40">
+                      <i className="fas fa-trash text-xs"></i>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2 items-center">
+                    <label className="flex items-center gap-1.5 text-[0.68rem] text-dark-text2 cursor-pointer">
+                      <input type="checkbox" checked={!!f.required} onChange={e => updateField(i, { required: e.target.checked })} className="accent-qsis" /> Required
+                    </label>
+                    <input value={f.placeholder || ''} onChange={e => updateField(i, { placeholder: e.target.value })} className={inputCls} placeholder="Placeholder (optional)" />
+                    <select value={f.mapTo || ''} onChange={e => updateField(i, { mapTo: e.target.value || undefined })} className={inputCls} title="Which certificate field this fills on issue">
+                      {CERT_FORM_MAP_TARGETS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                    </select>
+                    {f.type === 'select' ? (
+                      <input value={(f.options || []).join(', ')} onChange={e => updateField(i, { options: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })}
+                        className={inputCls} placeholder="Options, comma separated" />
+                    ) : f.type === 'department' ? (
+                      <span className="text-[0.65rem] text-qsis"><i className="fas fa-search mr-1"></i>Searchable system departments</span>
+                    ) : (
+                      <span className="text-[0.65rem] text-dark-text3 font-mono">{f.key}</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              <span className="text-[0.68rem] text-dark-text3 mr-1 mt-1.5">Add field:</span>
+              <button onClick={() => addField('text')} className="px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer border-none"><i className="fas fa-font mr-1"></i>Text</button>
+              <button onClick={() => addField('email')} className="px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer border-none"><i className="fas fa-envelope mr-1"></i>Email</button>
+              <button onClick={() => addField('number')} className="px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer border-none"><i className="fas fa-hashtag mr-1"></i>Number</button>
+              <button onClick={() => addField('date')} className="px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer border-none"><i className="fas fa-calendar mr-1"></i>Date</button>
+              <button onClick={() => addField('textarea')} className="px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer border-none"><i className="fas fa-paragraph mr-1"></i>Paragraph</button>
+              <button onClick={() => addField('select')} className="px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer border-none"><i className="fas fa-list-ul mr-1"></i>Dropdown</button>
+              <button onClick={() => addField('department')} className="px-2.5 py-1.5 rounded-lg bg-qsis/15 text-qsis text-[0.68rem] font-semibold hover:bg-qsis/25 transition cursor-pointer border-none"><i className="fas fa-building-columns mr-1"></i>Department</button>
+              <button onClick={() => addField('checkbox')} className="px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer border-none"><i className="fas fa-check-square mr-1"></i>Checkbox</button>
+            </div>
+            <p className="text-[0.62rem] text-dark-text3 mt-2">“Certificate field” decides which printed certificate column a field fills when you accept a submission (name, ID, department…). Type <strong>Department</strong> for the searchable system department list.</p>
+          </div>
+
+          {msg && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{msg}</p>}
+          <div className="flex gap-2 justify-end">
+            <button onClick={() => setShowEditor(false)} className="px-4 py-2 rounded-lg border border-dark-border text-dark-text2 text-sm font-semibold hover:bg-dark-bg3 transition cursor-pointer bg-dark-bg2">Cancel</button>
+            <button onClick={handleSave} disabled={saving} className="px-5 py-2 bg-qsis text-white rounded-lg text-sm font-bold hover:opacity-90 transition disabled:opacity-50 cursor-pointer border-none">
+              {saving ? <><i className="fas fa-spinner fa-spin mr-1"></i>Saving…</> : <><i className="fas fa-save mr-1"></i>{editingSlug ? 'Save Changes' : 'Create Form'}</>}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

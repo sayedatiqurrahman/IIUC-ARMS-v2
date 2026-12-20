@@ -22,7 +22,7 @@ export const CERT_TEMPLATE_ATTRIBUTES: CertTemplateAttribute[] = [
   { key: 'eventName', label: 'Event name', group: 'certificate', sample: 'Annual Programming Contest', description: 'Event/program name (empty for contributor certificates).' },
   { key: 'servicePeriod', label: 'Service period', group: 'certificate', sample: 'Jan 2025 – Dec 2025', description: 'Period of service or contribution.' },
   { key: 'organization', label: 'Organization / club', group: 'organization', sample: 'IIUC Computer Club', description: 'Issuing organization/club name. Contributor certificates use "IIUC-ARMS".' },
-  { key: 'organizationLogo', label: 'Organization logo URL', group: 'organization', sample: '/arms-logo.png', description: 'Logo URL of the issuing organization. Contributor certificates default to /arms-logo.png (the IIUC-ARMS application logo); university seals use /iiuc-logo.png.' },
+  { key: 'organizationLogo', label: 'Organization logo URL', group: 'organization', sample: '/arms-logo.png', description: 'Logo URL of the issuing organization/club. Theme previews default to the QSIS club logo (/qsis-logo.jpg); for a specific organization its own uploaded logo is used directly instead. University seals use /iiuc-logo.png. Contributor certificates default to /arms-logo.png.' },
   { key: 'universityLogo', label: 'University logo URL', group: 'organization', sample: '/iiuc-logo.png', description: 'University (IIUC) seal, shown by default (empty when the university logo is disabled). Use alongside {{organizationLogo}} for the classic two-logo header.' },
   { key: 'organizationLogosHtml', label: 'Logo strip (HTML)', group: 'organization', sample: '<span class="cert-logos-strip">...</span>', description: 'Bordered strip with every issuing club/org logo in a row (multi-club events like Ramadan), followed by the university logo when enabled. Place it in the header instead of a single logo.' },
   { key: 'issuedBy', label: 'Issued by', group: 'organization', sample: 'IIUC-ARMS', description: 'Name/email of the issuer.' },
@@ -803,11 +803,11 @@ ${marker}
 <div class="vcert">
   <div class="vcert-logos">{{organizationLogosHtml}}</div>
   <div class="vcert-org">{{organization}}</div>
-  <div class="vcert-bismillah">${esc(text.bismillahText || '')}</div>
-  <h1 class="vcert-title">${esc(text.mainTitle || 'CERTIFICATE')}</h1>
-  <div class="vcert-subtitle">${esc(text.subtitle || 'OF ACHIEVEMENT')}</div>
+  <div class="vcert-bismillah" data-vfield="bismillahText">${esc(text.bismillahText || '')}</div>
+  <h1 class="vcert-title" data-vfield="mainTitle">${esc(text.mainTitle || 'CERTIFICATE')}</h1>
+  <div class="vcert-subtitle" data-vfield="subtitle">${esc(text.subtitle || 'OF ACHIEVEMENT')}</div>
   <div class="vcert-rule"></div>
-  <p class="vcert-intro">${esc(text.intro || 'Proudly presented to')}</p>
+  <p class="vcert-intro" data-vfield="intro">${esc(text.intro || 'Proudly presented to')}</p>
   <div class="vcert-name">{{memberName}}</div>
   <p class="vcert-meta"><span class="vtok" data-label="">{{universityId}}</span> &middot; <span class="vtok" data-label="">{{department}}</span><span class="vtok" data-label=" · ">{{session}}</span></p>
   <p class="vcert-event"><span class="vtok" data-label="">{{eventName}}</span><span class="vtok" data-label=" — ">{{post}}</span><span class="vtok" data-label=" — ">{{role}}</span></p>
@@ -828,9 +828,9 @@ ${marker}
     <span class="vstat"><span class="vtok" data-label="Latest: ">{{lastContribution}}</span></span>
     <div class="vcert-contrib-details">{{contributionDetails}}</div>
   </div>
-  <p class="vcert-appreciation">${esc(text.appreciation || '')}</p>
+  <p class="vcert-appreciation" data-vfield="appreciation">${esc(text.appreciation || '')}</p>
   <div class="vcert-rule"></div>
-  <p class="vcert-closing">${esc(text.closing || '')}</p>
+  <p class="vcert-closing" data-vfield="closing">${esc(text.closing || '')}</p>
   <div class="vcert-foot">
     <div class="vcert-sigs">{{signatoriesHtml}}</div>
     <div class="vcert-qr">{{qrCode}}<span>Scan to verify</span></div>
