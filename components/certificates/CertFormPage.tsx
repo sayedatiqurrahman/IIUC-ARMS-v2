@@ -61,7 +61,11 @@ export default function CertFormPage({ infoUrl, submitUrl, backHref }: Props) {
 
   if (loading) return (
     <div className="min-h-[60vh] flex items-center justify-center">
-      <i className="fas fa-spinner fa-spin text-qsis text-2xl"></i>
+      <div className="w-full max-w-md space-y-3 animate-pulse" aria-busy="true">
+        <div className="h-24 rounded-2xl bg-dark-bg3" />
+        <div className="h-16 rounded-2xl bg-dark-bg3" />
+        <div className="h-16 rounded-2xl bg-dark-bg3" />
+      </div>
     </div>
   );
 

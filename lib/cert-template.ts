@@ -220,9 +220,10 @@ const BASE_GOOGLE_FONTS = [
   'Playfair Display',
   'Dancing Script',
   'Inter',
+  'Hind Siliguri',
 ];
 const BASE_GOOGLE_FONT_BASE_LINK =
-  'https://fonts.googleapis.com/css2?family=Dynalight&family=Fleur+De+Leah&family=Great+Vibes&family=Allura&family=Cinzel:wght@500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Dancing+Script:wght@600;700&family=Inter:wght@400;500;600;700&display=swap';
+  'https://fonts.googleapis.com/css2?family=Dynalight&family=Fleur+De+Leah&family=Great+Vibes&family=Allura&family=Cinzel:wght@500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Dancing+Script:wght@600;700&family=Inter:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&display=swap';
 
 const SYSTEM_FONT_NAMES = new Set([
   'serif', 'sans-serif', 'cursive', 'monospace', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif',

@@ -69,7 +69,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
-    return NextResponse.json({ requests, formEnabled: formEnabledFromSettings(club.settings) });
+    const issuedIds = requests.filter((r: any) => r.status === 'issued' && r.certificateId).map((r: any) => r.certificateId);
+    let visible = requests;
+    if (issuedIds.length > 0) {
+      const existing = await prisma.clubCertificate.findMany({ where: { certificateId: { in: issuedIds } }, select: { certificateId: true } });
+      const existingSet = new Set(existing.map((c: any) => c.certificateId));
+      const orphans = requests.filter((r: any) => r.status === 'issued' && r.certificateId && !existingSet.has(r.certificateId));
+      if (orphans.length > 0) {
+        await prisma.certificateFormRequest.deleteMany({ where: { id: { in: orphans.map((r: any) => r.id) } } }).catch(() => {});
+        visible = requests.filter((r: any) => !orphans.some((o: any) => o.id === r.id));
+      }
+    }
+    return NextResponse.json({ requests: visible, formEnabled: formEnabledFromSettings(club.settings) });
   } catch {
     return NextResponse.json({ error: 'Failed to load requests' }, { status: 500 });
   }

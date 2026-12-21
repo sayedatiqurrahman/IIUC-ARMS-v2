@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAppStore } from '@/lib/store';
-import CertFormBuilder from '@/components/certificates/CertFormBuilder';
 
 const ORG_TYPES = [
   { value: 'batch', label: 'Batch', icon: 'fas fa-graduation-cap' },
@@ -24,6 +23,7 @@ export default function CertificateStudioPage() {
   const [newType, setNewType] = useState('batch');
   const [newDesc, setNewDesc] = useState('');
   const [creating, setCreating] = useState(false);
+  const [orgSearch, setOrgSearch] = useState('');
 
   useEffect(() => {
     if (!profile.email) return;
@@ -43,7 +43,7 @@ export default function CertificateStudioPage() {
       });
       const data = await res.json();
       if (data.success && data.org) {
-        setOrgs(prev => [data.org, ...prev]);
+        setOrgs(prev => [{ ...data.org, myRole: 'owner' }, ...prev]);
         setShowCreate(false);
         setNewName('');
         setNewType('batch');
@@ -123,8 +123,20 @@ export default function CertificateStudioPage() {
           </button>
         </div>
       ) : (
+        <>
+        <div className="relative max-w-md mb-4">
+          <i className="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-dark-text3 text-sm"></i>
+          <input type="text" value={orgSearch} onChange={e => setOrgSearch(e.target.value)}
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-dark-border bg-dark-bg2 text-dark-text text-sm outline-none focus:border-qsis"
+            placeholder="Search your organizations…" />
+        </div>
+        <p className="text-[0.7rem] text-dark-text3 mb-2"><i className="fas fa-arrow-down-wide-narrow mr-1"></i>Your organizations first (owner → admin → moderator), then newest.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {orgs.map(org => (
+          {orgs.filter(org => {
+            const q = orgSearch.trim().toLowerCase();
+            if (!q) return true;
+            return (org.name || '').toLowerCase().includes(q) || (org.description || '').toLowerCase().includes(q) || (org.type || '').toLowerCase().includes(q) || (org.slug || '').toLowerCase().includes(q);
+          }).map(org => (
             <Link key={org.id} href={`/studio/certificates/org/${org.slug}`}
               className="group rounded-2xl border border-dark-border bg-dark-bg2 p-5 hover:border-qsis/50 hover:bg-dark-bg3 transition-all no-underline">
               <div className="flex items-center justify-between mb-3">
@@ -135,7 +147,19 @@ export default function CertificateStudioPage() {
                     <i className="fas fa-certificate text-qsis text-lg"></i>
                   )}
                 </div>
-                <span className="text-[0.6rem] px-2 py-0.5 rounded-full bg-dark-bg3 text-dark-text2 font-semibold capitalize">{org.type}</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="text-[0.6rem] px-2 py-0.5 rounded-full bg-dark-bg3 text-dark-text2 font-semibold capitalize">{org.type}</span>
+                  {org.myRole === 'owner' && <span className="text-[0.6rem] px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-400 font-bold"><i className="fas fa-crown mr-1"></i>OWNER</span>}
+                  {org.myRole === 'admin' && <span className="text-[0.6rem] px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-400 font-bold"><i className="fas fa-shield-halved mr-1"></i>ADMIN</span>}
+                  {org.myRole === 'moderator' && <span className="text-[0.6rem] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 font-bold"><i className="fas fa-user-shield mr-1"></i>MODERATOR</span>}
+                  {(org.myRole === 'owner' || org.myRole === 'admin') && (
+                    <span role="button" title="Organization settings"
+                      onClick={e => { e.preventDefault(); router.push(`/studio/certificates/org/${org.slug}?tab=settings`); }}
+                      className="w-7 h-7 rounded-lg bg-dark-bg3 flex items-center justify-center text-dark-text2 hover:text-qsis hover:bg-qsis/15 transition cursor-pointer">
+                      <i className="fas fa-gear text-[0.7rem]"></i>
+                    </span>
+                  )}
+                </span>
               </div>
               <h3 className="text-[0.9rem] font-bold text-dark-text mb-1 flex items-center gap-2">
                 {org.name}
@@ -148,11 +172,17 @@ export default function CertificateStudioPage() {
             </Link>
           ))}
         </div>
+        {orgs.filter(org => {
+          const q = orgSearch.trim().toLowerCase();
+          if (!q) return true;
+          return (org.name || '').toLowerCase().includes(q) || (org.description || '').toLowerCase().includes(q) || (org.type || '').toLowerCase().includes(q);
+        }).length === 0 && (
+          <p className="text-sm text-dark-text2 py-8 text-center">No organizations match “{orgSearch}”.</p>
+        )}
+        </>
       )}
 
-      <div className="mt-8">
-        <CertFormBuilder kind="standalone" />
-      </div>
+
 
       {showCreate && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setShowCreate(false)}>

@@ -199,6 +199,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ s
     const deleted = await prisma.studioCertificate.deleteMany({ where: { certificateId, orgId: org.id } });
     if (deleted.count === 0) return NextResponse.json({ error: 'Certificate not found' }, { status: 404 });
     await prisma.studioOrganization.update({ where: { id: org.id }, data: { certCount: { decrement: deleted.count } } }).catch(() => {});
+    await prisma.certificateFormRequest.deleteMany({ where: { certificateId } }).catch(() => {});
     return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json({ error: 'Failed to delete certificate' }, { status: 500 });

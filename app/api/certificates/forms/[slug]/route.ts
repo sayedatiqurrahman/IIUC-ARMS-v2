@@ -45,6 +45,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     const { prisma } = await import('@/lib/prisma');
     const form = await prisma.certificateForm.findUnique({ where: { publicSlug: slug } });
     if (!form) return NextResponse.json({ error: 'Form not found' }, { status: 404 });
+    if (req.nextUrl.searchParams.get('submissions') === '1') {
+      const email = await getUserEmail(req);
+      if (!email || !(await isFormManager(form, email))) {
+        return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+      }
+      const submissions = await prisma.certificateFormRequest.findMany({
+        where: { formId: form.id },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      });
+      return NextResponse.json({ submissions });
+    }
     const submissionsCount = await prisma.certificateFormRequest.count({ where: { formId: form.id } });
     const status = getCertFormOpenStatus(form, submissionsCount);
     let publisher: { name: string; logoUrl: string | null } = { name: 'IIUC-ARMS', logoUrl: '/qsis-logo.jpg' };
@@ -70,6 +82,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       submitButtonText: form.submitButtonText || null,
       passPercent: form.passPercent ?? null,
       quizShowResult: form.quizShowResult !== false,
+      issuanceMode: form.issuanceMode || 'approval',
       enabled: status.open,
       closedReason: status.reason,
       submissionsCount,
@@ -133,6 +146,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
     if (body?.closesAt !== undefined) data.closesAt = body.closesAt ? new Date(String(body.closesAt)) : null;
     if (body?.passPercent !== undefined) data.passPercent = body.passPercent != null && Number.isFinite(Number(body.passPercent)) ? Math.max(0, Math.min(100, Math.round(Number(body.passPercent)))) : null;
     if (body?.quizShowResult !== undefined) data.quizShowResult = !!body.quizShowResult;
+    if (body?.issuanceMode !== undefined) data.issuanceMode = body.issuanceMode === 'auto' ? 'auto' : 'approval';
     if (body?.fields !== undefined) {
       const { fields, error } = sanitizeFormFields(body.fields);
       if (error || !fields) return NextResponse.json({ error: error || 'Invalid fields' }, { status: 400 });
@@ -212,9 +226,75 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
         email: mapped.email || null,
       },
     });
+    // Auto-issue mode: generate the certificate immediately on submit
+    // (quiz forms only auto-issue when the pass mark is reached).
+    let issuedCertificateId: string | null = null;
+    const quizPassed = !quizScore || form.passPercent == null || quizScore.percent >= form.passPercent;
+    if ((form as any).issuanceMode === 'auto' && quizPassed && (form.kind === 'studio' || form.kind === 'club')) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let cid = 'IIUC-';
+      for (let i = 0; i < 12; i++) {
+        if (i > 0 && i % 4 === 0) cid += '-';
+        cid += chars[Math.floor(Math.random() * chars.length)];
+      }
+      try {
+        if (form.kind === 'studio' && form.orgSlug) {
+          const org = await prisma.studioOrganization.findUnique({ where: { slug: form.orgSlug } });
+          if (org) {
+            const cert = await prisma.studioCertificate.create({
+              data: {
+                certificateId: cid,
+                orgId: org.id,
+                memberName: request.memberName,
+                universityId: request.universityId,
+                department: request.department,
+                session: request.session,
+                post: request.post,
+                eventName: request.eventName,
+                servicePeriod: request.servicePeriod,
+                templateId: org.templateId || null,
+                eventId: form.eventId || null,
+                issuedBy: form.createdBy,
+              },
+            });
+            await prisma.studioOrganization.update({ where: { id: org.id }, data: { certCount: { increment: 1 } } });
+            issuedCertificateId = cert.certificateId;
+          }
+        } else if (form.kind === 'club' && form.clubSlug) {
+          const club = await prisma.club.findUnique({ where: { slug: form.clubSlug } });
+          if (club) {
+            const cert = await prisma.clubCertificate.create({
+              data: {
+                certificateId: cid,
+                clubId: club.id,
+                eventId: form.eventId || null,
+                memberName: request.memberName,
+                universityId: request.universityId,
+                department: request.department,
+                session: request.session,
+                post: request.post,
+                eventName: request.eventName,
+                servicePeriod: request.servicePeriod,
+                email: request.email,
+                issuedBy: form.createdBy,
+              },
+            });
+            issuedCertificateId = cert.certificateId;
+          }
+        }
+        if (issuedCertificateId) {
+          await prisma.certificateFormRequest.update({
+            where: { id: request.id },
+            data: { status: 'issued', certificateId: issuedCertificateId },
+          });
+        }
+      } catch {}
+    }
+
     return NextResponse.json({
       success: true,
       request: { id: request.id },
+      ...(issuedCertificateId ? { certificateId: issuedCertificateId, autoIssued: true } : {}),
       ...(quizScore ? {
         score: quizScore.percent,
         correctCount: quizScore.correctCount,

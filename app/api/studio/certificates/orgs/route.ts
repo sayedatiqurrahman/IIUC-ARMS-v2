@@ -14,9 +14,28 @@ export async function GET(req: NextRequest) {
     if (!email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { prisma } = await import('@/lib/prisma');
-    const orgs = await prisma.studioOrganization.findMany({
-      where: { createdBy: email },
-      orderBy: { createdAt: 'desc' },
+    const lower = email.toLowerCase();
+    const [owned, memberships] = await Promise.all([
+      prisma.studioOrganization.findMany({
+        where: { createdBy: email },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.studioOrgMember.findMany({
+        where: { email: lower },
+        include: { org: true },
+      }),
+    ]);
+    const byId = new Map<string, any>();
+    for (const o of owned) byId.set(o.id, { ...o, myRole: 'owner' });
+    for (const m of memberships) {
+      if (!byId.has(m.orgId) && m.org) byId.set(m.orgId, { ...m.org, myRole: m.role });
+    }
+    const rank: Record<string, number> = { owner: 0, admin: 1, moderator: 2 };
+    const orgs = Array.from(byId.values()).sort((a, b) => {
+      const ra = rank[a.myRole] ?? 3;
+      const rb = rank[b.myRole] ?? 3;
+      if (ra !== rb) return ra - rb;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
     return NextResponse.json({ orgs });
   } catch {

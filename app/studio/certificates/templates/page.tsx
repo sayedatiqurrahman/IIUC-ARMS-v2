@@ -164,6 +164,18 @@ export default function CertificateTemplatesPage() {
     setNameFont('Dynalight');
   }
 
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('mode') === 'visual') {
+        openCreate();
+        setVisual(true);
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.email]);
+
   const parsedFile = useMemo(() => {
     if (!singleFile || !fileContent.trim()) return null;
     return parseTemplateFile(fileContent);

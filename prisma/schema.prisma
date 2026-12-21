@@ -624,6 +624,7 @@ model CertificateForm {
   closesAt    DateTime?                   // auto-close at this date/time (null = no deadline)
   passPercent Int?                        // quiz passing percent
   quizShowResult Boolean @default(true)
+  issuanceMode String  @default("approval") // approval (admin must accept) | auto (issue instantly on submit)
   fields      String                  // JSON: [{key,label,bnLabel?,type,required,options?,placeholder?,mapTo?,correctAnswer?,points?}]
   createdBy   String
   createdAt   DateTime @default(now())

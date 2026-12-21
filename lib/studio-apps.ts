@@ -63,6 +63,7 @@ export const RESERVED_APP_IDS = new Set([
   'creative-hub',
   'creativehub',
   'certificate-studio',
+  'forms',
   'research-toolkit',
 ]);
 
@@ -78,6 +79,15 @@ export const BUILTIN_APPS: StudioApp[] = [
     icon: 'workspace_premium',
     source: 'builtin',
     path: '/studio/certificates',
+  },
+  {
+    id: 'forms',
+    title: 'Forms',
+    subtitle: 'Google-Form style forms & quizzes — build, share a link, collect responses.',
+    description: 'Create standalone forms and auto-graded quizzes with your own fields, Bangla/English labels, themes and auto-close rules. Each form gets a unique public link.',
+    icon: 'ballot',
+    source: 'builtin',
+    path: '/studio/forms',
   },
   {
     id: 'compressor',

@@ -73,37 +73,20 @@ export default function CertFormRequestsPanel({ slug }: { slug: string }) {
     <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-4 mb-4">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-[220px] flex-1">
-          <p className="text-sm font-semibold text-dark-text"><i className="fas fa-wpforms text-qsis mr-1"></i>Public Certificate Form</p>
+          <p className="text-sm font-semibold text-dark-text"><i className="fas fa-wpforms text-qsis mr-1"></i>Certificate Form Submissions</p>
           <p className="text-xs text-dark-text2 mt-1">
-            Anyone can fill this Google-Form-style form while it is <strong>enabled</strong>. Submissions wait here as pending — accept to issue the certificate (it lands in the Issued list), reject to decline. While disabled, nobody can submit.
+            Submissions from your event forms (built below) wait here as pending — accept to issue the certificate (it lands in the Issued list), reject to decline.
           </p>
           <div className="flex flex-wrap items-center gap-2 mt-2">
-            <code className="text-[0.68rem] bg-dark-bg border border-dark-border rounded-lg px-2.5 py-1.5 text-qsis select-all">
-              {typeof window !== 'undefined' ? window.location.origin : 'https://arms.iiuc.net'}{publicPath}
-            </code>
-            <a href={publicPath} target="_blank" rel="noopener noreferrer"
-              className="px-3 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-xs font-semibold hover:text-qsis transition no-underline">
-              <i className="fas fa-external-link-alt mr-1"></i>Open form
-            </a>
             {requests.length > 0 && (
               <button onClick={downloadCsv}
                 className="px-3 py-1.5 rounded-lg border border-dark-border text-dark-text2 text-xs font-semibold hover:text-qsis hover:border-qsis/40 transition cursor-pointer bg-dark-bg2">
                 <i className="fas fa-file-csv mr-1"></i>Download CSV
               </button>
             )}
+            <span className="text-[0.7rem] text-dark-text2">{pending} pending · {requests.length} total submissions</span>
           </div>
         </div>
-        <button onClick={toggleForm}
-          className={`px-4 py-2 rounded-lg text-sm font-bold transition cursor-pointer border-none shrink-0 ${formEnabled ? 'bg-red-500/15 text-red-400 hover:bg-red-500/25' : 'bg-qsis text-white hover:opacity-90'}`}>
-          <i className={`fas ${formEnabled ? 'fa-power-off' : 'fa-play'} mr-1.5`}></i>{formEnabled ? 'Disable form' : 'Enable form'}
-        </button>
-      </div>
-
-      <div className="mt-3">
-        <span className={`text-[0.68rem] font-bold px-2 py-1 rounded-full ${formEnabled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-dark-bg3 text-dark-text3'}`}>
-          {formEnabled ? '● FORM OPEN' : '○ FORM CLOSED'}
-        </span>
-        <span className="text-[0.7rem] text-dark-text2 ml-2">{pending} pending · {requests.length} total submissions</span>
       </div>
 
       {loading ? (

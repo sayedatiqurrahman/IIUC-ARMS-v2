@@ -48,6 +48,10 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
   const [closesAt, setClosesAt] = useState('');
   const [passPercent, setPassPercent] = useState('');
   const [quizShowResult, setQuizShowResult] = useState(true);
+  const [issuanceMode, setIssuanceMode] = useState<'approval' | 'auto'>('approval');
+  const [expandedSlug, setExpandedSlug] = useState<string | null>(null);
+  const [subsMap, setSubsMap] = useState<Record<string, any[]>>({});
+  const [subsLoading, setSubsLoading] = useState(false);
   // Drag & drop reorder
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
@@ -78,7 +82,7 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
   function resetSettings() {
     setFormType('form'); setTheme('classic'); setLanguage('both');
     setSubmitButtonText(''); setMaxSubmissions(''); setClosesAt('');
-    setPassPercent(''); setQuizShowResult(true);
+    setPassPercent(''); setQuizShowResult(true); setIssuanceMode('approval');
   }
 
   function openCreate() {
@@ -106,6 +110,7 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
     setClosesAt(f.closesAt ? new Date(f.closesAt).toISOString().slice(0, 16) : '');
     setPassPercent(f.passPercent != null ? String(f.passPercent) : '');
     setQuizShowResult(f.quizShowResult !== false);
+    setIssuanceMode(f.issuanceMode === 'auto' ? 'auto' : 'approval');
     setMsg('');
     setShowEditor(true);
   }
@@ -166,6 +171,7 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
         closesAt: closesAt || null,
         passPercent: formType === 'quiz' && passPercent.trim() ? Number(passPercent) : null,
         quizShowResult,
+        issuanceMode,
       };
       const res = editingSlug
         ? await fetch(`/api/certificates/forms/${editingSlug}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
@@ -181,6 +187,22 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
       setMsg('Network error');
     }
     setSaving(false);
+  }
+
+  async function toggleResponses(f: any) {
+    if (expandedSlug === f.publicSlug) { setExpandedSlug(null); return; }
+    setExpandedSlug(f.publicSlug);
+    if (!subsMap[f.publicSlug]) {
+      setSubsLoading(true);
+      try {
+        const res = await fetch(`/api/certificates/forms/${f.publicSlug}?submissions=1`);
+        if (res.ok) {
+          const d = await res.json();
+          setSubsMap(prev => ({ ...prev, [f.publicSlug]: Array.isArray(d.submissions) ? d.submissions : [] }));
+        }
+      } catch {}
+      setSubsLoading(false);
+    }
   }
 
   async function toggleEnabled(f: any) {
@@ -228,7 +250,14 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
       </div>
 
       {loading ? (
-        <p className="text-xs text-dark-text2 mt-4"><i className="fas fa-spinner fa-spin mr-1"></i>Loading forms…</p>
+        <div className="space-y-2 mt-4" aria-busy="true">
+          {[0, 1].map(i => (
+            <div key={i} className="rounded-xl border border-dark-border bg-dark-bg p-4 animate-pulse">
+              <div className="h-4 w-1/3 rounded bg-dark-bg3 mb-2" />
+              <div className="h-3 w-2/3 rounded bg-dark-bg3" />
+            </div>
+          ))}
+        </div>
       ) : !isStandalone && events.length === 0 ? (
         <div className="mt-4 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4 text-sm text-dark-text2">
           <i className="fas fa-calendar-check text-yellow-400 mr-1"></i>
@@ -247,9 +276,17 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
                     {f.title}
                     {f.eventName && <span className="text-[0.62rem] font-bold px-2 py-0.5 rounded-full bg-qsis/15 text-qsis"><i className="fas fa-calendar-check mr-1"></i>{f.eventName}</span>}
                     {f.formType === 'quiz' && <span className="text-[0.62rem] font-bold px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-400"><i className="fas fa-circle-question mr-1"></i>QUIZ{f.passPercent != null ? ` · pass ${f.passPercent}%` : ''}</span>}
-                    <span className={`text-[0.62rem] font-bold px-2 py-0.5 rounded-full ${f.isEnabled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
-                      {f.isEnabled ? 'OPEN' : 'CLOSED'}
-                    </span>
+                    {(() => {
+                      const reached = f.maxSubmissions != null && (f.submissions ?? 0) >= f.maxSubmissions;
+                      const deadlinePassed = !!f.closesAt && new Date(f.closesAt).getTime() < Date.now();
+                      const effectivelyOpen = f.isEnabled && !reached && !deadlinePassed;
+                      return (
+                        <span className={`text-[0.62rem] font-bold px-2 py-0.5 rounded-full ${effectivelyOpen ? 'bg-emerald-500/15 text-emerald-400' : reached || deadlinePassed ? 'bg-amber-500/15 text-amber-400' : 'bg-red-500/15 text-red-400'}`}>
+                          {effectivelyOpen ? 'OPEN' : reached ? 'CLOSED · limit reached' : deadlinePassed ? 'CLOSED · deadline passed' : 'CLOSED'}
+                        </span>
+                      );
+                    })()}
+                    {f.issuanceMode === 'auto' && <span className="text-[0.62rem] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400"><i className="fas fa-bolt mr-1"></i>AUTO-ISSUE</span>}
                     {(f.maxSubmissions != null || f.closesAt) && (
                       <span className="text-[0.62rem] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400">
                         <i className="fas fa-clock mr-1"></i>Auto-close{f.maxSubmissions != null ? ` after ${f.maxSubmissions}` : ''}{f.closesAt ? ` · ${new Date(f.closesAt).toLocaleDateString()}` : ''}
@@ -262,9 +299,18 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
                       className="text-[0.68rem] text-dark-text2 hover:text-qsis bg-transparent border-none cursor-pointer"><i className="fas fa-copy mr-1"></i>Copy link</button>
                     <a href={publicPath(f.publicSlug)} target="_blank" rel="noopener noreferrer" className="text-[0.68rem] text-qsis hover:underline no-underline"><i className="fas fa-external-link-alt mr-1"></i>Open</a>
                     <span className="text-[0.68rem] text-dark-text3">{f.submissions ?? 0} submission(s) · {parseFormFields(f.fields).length} fields · {f.language === 'bn' ? 'বাংলা' : f.language === 'en' ? 'English' : 'EN/বাংলা'}</span>
+                    {(f.submissions ?? 0) > 0 && (
+                      <button onClick={() => toggleResponses(f)} className="text-[0.68rem] text-qsis hover:underline bg-transparent border-none cursor-pointer font-semibold">
+                        <i className={`fas ${expandedSlug === f.publicSlug ? 'fa-chevron-up' : 'fa-chevron-down'} mr-1`}></i>Responses ({f.submissions})
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="flex gap-1.5 shrink-0">
+                  <button onClick={() => toggleResponses(f)} title="View responses"
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer border-none ${expandedSlug === f.publicSlug ? 'bg-qsis text-white' : 'bg-dark-bg3 text-dark-text2 hover:text-qsis'}`}>
+                    <i className="fas fa-list-check text-xs"></i>
+                  </button>
                   <button onClick={() => toggleEnabled(f)} title={f.isEnabled ? 'Close this form' : 'Open this form'}
                     className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer border-none ${f.isEnabled ? 'bg-red-500/15 text-red-400 hover:bg-red-500/25' : 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'}`}>
                     <i className={`fas ${f.isEnabled ? 'fa-eye-slash' : 'fa-eye'} text-xs`}></i>
@@ -279,6 +325,39 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
                   </button>
                 </div>
               </div>
+              {expandedSlug === f.publicSlug && (
+                <div className="mt-3 pt-3 border-t border-dark-border space-y-2 max-h-72 overflow-y-auto">
+                  {subsLoading && !subsMap[f.publicSlug] ? (
+                    <p className="text-xs text-dark-text2"><i className="fas fa-spinner fa-spin mr-1"></i>Loading responses…</p>
+                  ) : (subsMap[f.publicSlug] || []).length === 0 ? (
+                    <p className="text-xs text-dark-text2">No responses yet.</p>
+                  ) : (subsMap[f.publicSlug] || []).map((r: any) => {
+                    let vals: Record<string, unknown> = {};
+                    try { vals = r.values ? JSON.parse(r.values) : {}; } catch {}
+                    const entries = Object.entries(vals).filter(([, v]) => v !== '' && v !== false);
+                    return (
+                      <div key={r.id} className="bg-dark-bg2 border border-dark-border rounded-lg px-3 py-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <p className="text-xs font-bold text-dark-text">{r.memberName || (entries[0] ? String(entries[0][1]) : 'Response')}</p>
+                          <span className="text-[0.65rem] text-dark-text3">{new Date(r.createdAt).toLocaleString()}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          {r.score != null && (
+                            <span className={`text-[0.65rem] font-bold px-2 py-0.5 rounded-full ${r.passed === false ? 'bg-red-500/15 text-red-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                              Score: {r.score}%{r.passed === true ? ' · Passed' : r.passed === false ? ' · Not passed' : ''}
+                            </span>
+                          )}
+                          {entries.map(([k, v]) => (
+                            <span key={k} className="text-[0.65rem] px-2 py-0.5 rounded-full bg-dark-bg border border-dark-border text-dark-text2">
+                              <span className="font-semibold text-dark-text">{k}:</span> {String(v)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -362,6 +441,14 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
               <div>
                 <label className={labelCls}>Close on date &amp; time</label>
                 <input type="datetime-local" value={closesAt} onChange={e => setClosesAt(e.target.value)} className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>On submit</label>
+                <select value={issuanceMode} onChange={e => setIssuanceMode(e.target.value as 'approval' | 'auto')} className={inputCls}>
+                  <option value="approval">Approval required — admin accepts first</option>
+                  <option value="auto">Auto-issue certificate instantly</option>
+                </select>
+                <p className="text-[0.62rem] text-dark-text3 mt-1">Auto-issue works for certificate forms (and passing quizzes). Standalone forms just record the response.</p>
               </div>
               {isQuiz && (
                 <>

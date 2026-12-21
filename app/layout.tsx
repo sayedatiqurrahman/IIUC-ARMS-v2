@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import Providers from '@/components/Providers';
-import AppShell from '@/components/app-shell';
+import FormShellGate from '@/components/FormShellGate';
 import './globals.css';
 
 const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://arms.iiuc.net').replace(/\/+$/, '');
@@ -191,7 +191,7 @@ gtag('config', 'G-HW4QNEHD8B');`,
       </head>
       <body className="min-h-screen" suppressHydrationWarning>
         <Providers>
-          <AppShell>{children}</AppShell>
+          <FormShellGate>{children}</FormShellGate>
         </Providers>
         <div id="toast" className="toast"></div>
         <Analytics />

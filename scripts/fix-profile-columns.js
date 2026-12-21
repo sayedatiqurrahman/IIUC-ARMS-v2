@@ -397,6 +397,7 @@ async function main() {
   await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "closesAt" DATETIME`, 'CertificateForm.closesAt col');
   await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "passPercent" INTEGER`, 'CertificateForm.passPercent col');
   await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "quizShowResult" INTEGER NOT NULL DEFAULT 1`, 'CertificateForm.quizShowResult col');
+  await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "issuanceMode" TEXT NOT NULL DEFAULT 'approval'`, 'CertificateForm.issuanceMode col');
 
   // ── CertificateForm table (admin-built Google-Form-style certificate forms) ──
   await safeExec(`CREATE TABLE IF NOT EXISTS "CertificateForm" (
@@ -409,6 +410,7 @@ async function main() {
     "language" TEXT NOT NULL DEFAULT 'both', "submitButtonText" TEXT,
     "maxSubmissions" INTEGER, "closesAt" DATETIME, "passPercent" INTEGER,
     "quizShowResult" INTEGER NOT NULL DEFAULT 1,
+    "issuanceMode" TEXT NOT NULL DEFAULT 'approval',
     "fields" TEXT NOT NULL, "createdBy" TEXT NOT NULL,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP

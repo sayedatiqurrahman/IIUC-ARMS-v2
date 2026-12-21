@@ -37,6 +37,23 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ slug
 
     const body = await req.json();
     const updateData: Record<string, any> = {};
+    // Slug change (admins only — route is already canAdminister-gated):
+    // migrate orgSlug references so existing form links keep resolving.
+    let newSlug: string | null = null;
+    if (body.slug !== undefined) {
+      const desired = String(body.slug || '').trim().toLowerCase();
+      if (desired && desired !== slug) {
+        if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(desired) || desired.endsWith('-')) {
+          return NextResponse.json({ error: 'Slug must be lowercase letters, numbers and hyphens (min 2 chars)' }, { status: 400 });
+        }
+        const taken = await prisma.studioOrganization.findUnique({ where: { slug: desired }, select: { id: true } });
+        if (taken && taken.id !== org.id) {
+          return NextResponse.json({ error: 'That slug is already taken' }, { status: 409 });
+        }
+        newSlug = desired;
+        updateData.slug = desired;
+      }
+    }
     if (body.name?.trim()) updateData.name = body.name.trim();
     if (body.description !== undefined) updateData.description = body.description?.trim() || null;
     if (body.type) updateData.type = body.type;
@@ -44,7 +61,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ slug
     if (body.isActive !== undefined) updateData.isActive = !!body.isActive;
 
     await prisma.studioOrganization.update({ where: { slug }, data: updateData });
-    return NextResponse.json({ success: true });
+    if (newSlug) {
+      await prisma.certificateForm.updateMany({ where: { kind: 'studio', orgSlug: slug }, data: { orgSlug: newSlug } }).catch(() => {});
+      await prisma.certificateFormRequest.updateMany({ where: { kind: 'studio', orgSlug: slug }, data: { orgSlug: newSlug } }).catch(() => {});
+    }
+    return NextResponse.json({ success: true, slug: newSlug || slug });
   } catch {
     return NextResponse.json({ error: 'Failed to update' }, { status: 500 });
   }
