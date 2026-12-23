@@ -22,6 +22,8 @@ export default function WhiteboardsPage() {
   const [drafts, setDrafts] = useState<WhiteboardMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -40,11 +42,15 @@ export default function WhiteboardsPage() {
   const newBoard = async () => {
     if (creating) return;
     setCreating(true);
+    const id = newDraftId();
+    const url = `/studio/whiteboard/${id}`;
+    // Start downloading the editor chunk immediately (in parallel with the
+    // IndexedDB save) so navigation doesn't feel stuck on slow devices.
+    router.prefetch(url);
     try {
-      const id = newDraftId();
       await saveDraft(id, 'Untitled', '');
-      router.push(`/studio/whiteboard/${id}`);
-    } finally {
+      router.push(url);
+    } catch {
       setCreating(false);
     }
   };
@@ -53,8 +59,15 @@ export default function WhiteboardsPage() {
     e.preventDefault();
     e.stopPropagation();
     if (!window.confirm('Delete this whiteboard? This cannot be undone.')) return;
-    await deleteDraft(id);
-    refresh();
+    setDeletingId(id);
+    setDrafts(prev => prev.filter(d => d.id !== id)); // optimistic
+    try {
+      await deleteDraft(id);
+    } catch {
+      refresh();
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -77,15 +90,23 @@ export default function WhiteboardsPage() {
           className="pdf-btn !w-auto px-4 !h-9 !text-[0.8rem]"
           style={{ background: '#7c3aed', color: 'white', border: '1px solid #8b5cf6', borderRadius: '8px' }}
         >
-          {creating ? <i className="fas fa-spinner fa-spin"></i> : <i className="fas fa-plus mr-1.5"></i>}
-          New blank board
+          {creating ? <><i className="fas fa-spinner fa-spin mr-1.5"></i>Creating board…</> : <><i className="fas fa-plus mr-1.5"></i>New blank board</>}
         </button>
       </div>
 
       {loading ? (
-        <div className="min-h-[40vh] flex flex-col items-center justify-center text-dark-text2">
-          <div className="w-8 h-8 border-2 border-qsis border-t-transparent rounded-full animate-spin mb-3"></div>
-          <p className="text-sm">Loading your boards…</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-busy="true">
+          {[0, 1, 2].map(i => (
+            <div key={i} className="rounded-2xl border border-dark-border bg-dark-bg2 p-5 animate-pulse">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-dark-bg3 shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-2/3 rounded bg-dark-bg3" />
+                  <div className="h-3 w-1/3 rounded bg-dark-bg3" />
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       ) : drafts.length === 0 ? (
         <div className="min-h-[40vh] flex flex-col items-center justify-center text-center text-dark-text2 rounded-2xl border border-dashed border-dark-border">
@@ -98,7 +119,7 @@ export default function WhiteboardsPage() {
             className="pdf-btn !w-auto px-4 !text-[0.8rem]"
             style={{ background: '#7c3aed', color: 'white', border: '1px solid #8b5cf6', borderRadius: '8px' }}
           >
-            <i className="fas fa-plus mr-1.5"></i>New blank board
+            {creating ? <><i className="fas fa-spinner fa-spin mr-1.5"></i>Creating board…</> : <><i className="fas fa-plus mr-1.5"></i>New blank board</>}
           </button>
         </div>
       ) : (
@@ -107,11 +128,16 @@ export default function WhiteboardsPage() {
             <Link
               key={d.id}
               href={`/studio/whiteboard/${d.id}`}
+              onClick={() => setOpeningId(d.id)}
+              onMouseEnter={() => router.prefetch(`/studio/whiteboard/${d.id}`)}
+              onFocus={() => router.prefetch(`/studio/whiteboard/${d.id}`)}
               className="group rounded-2xl border border-dark-border bg-dark-bg2 p-5 hover:border-qsis/50 hover:bg-dark-bg3 transition-all no-underline block"
             >
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-violet-500/15 text-violet-400 flex items-center justify-center flex-shrink-0">
-                  <i className="fas fa-draw-polygon"></i>
+                  {openingId === d.id
+                    ? <i className="fas fa-spinner fa-spin"></i>
+                    : <i className="fas fa-draw-polygon"></i>}
                 </div>
                 <div className="min-w-0 flex-1">
                   <h3 className="text-[0.88rem] font-bold text-dark-text truncate">
@@ -121,10 +147,11 @@ export default function WhiteboardsPage() {
                 </div>
                 <button
                   onClick={(e) => remove(e, d.id)}
+                  disabled={deletingId === d.id}
                   className="text-dark-text3 hover:text-red-400 transition-colors p-1 opacity-0 group-hover:opacity-100"
                   title="Delete board"
                 >
-                  <i className="fas fa-trash-alt"></i>
+                  {deletingId === d.id ? <i className="fas fa-spinner fa-spin"></i> : <i className="fas fa-trash-alt"></i>}
                 </button>
               </div>
             </Link>

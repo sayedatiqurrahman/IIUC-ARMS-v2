@@ -180,9 +180,11 @@ gtag('config', 'G-HW4QNEHD8B');`,
           }}
         />
         <link rel="sitemap" type="application/xml" href={`${siteUrl}/sitemap.xml`} />
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.3.1/css/all.min.css" />
+        <link id="fa-css" rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.3.1/css/all.min.css" media="print" />
+        <script dangerouslySetInnerHTML={{ __html: "var f=document.getElementById('fa-css');if(f){f.onload=function(){f.media='all'};if(f.sheet){f.media='all'}}" }} />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <script
           type="application/ld+json"

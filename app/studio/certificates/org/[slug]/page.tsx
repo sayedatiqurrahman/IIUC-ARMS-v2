@@ -93,6 +93,10 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
   const [newMemberRole, setNewMemberRole] = useState<'admin' | 'moderator'>('moderator');
   const [builderEventId, setBuilderEventId] = useState('');
   const [requestEventFilter, setRequestEventFilter] = useState('');
+  const [orgSettingsOpen, setOrgSettingsOpen] = useState(false);
+  const [evSetTitle, setEvSetTitle] = useState('');
+  const [evSetDate, setEvSetDate] = useState('');
+  const [evSetDesc, setEvSetDesc] = useState('');
   const [eventDesignCtx, setEventDesignCtx] = useState<{ evId: string; title: string; eventDate: string; description: string } | null>(null);
   const [eventDraftTheme, setEventDraftTheme] = useState<any>(null);
   const [savingEventDesign, setSavingEventDesign] = useState(false);
@@ -138,8 +142,8 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
         setSettingsSlug(orgData.org?.slug || '');
         try {
           const tp = new URLSearchParams(window.location.search).get('tab');
-          if (tp && ['events', 'issue', 'issued', 'requests', 'team'].includes(tp)) setTab(tp as any);
-          else if (tp === 'settings') setTab('team');
+          if (tp === 'settings' || tp === 'team') setOrgSettingsOpen(true);
+          else if (tp && ['events', 'issue', 'issued', 'requests'].includes(tp)) setTab(tp as any);
         } catch {}
         if (templatesRes?.ok) { const td = await templatesRes.json(); if (Array.isArray(td.templates)) setTemplates(td.templates); }
         if (eventsRes?.ok) { const ed = await eventsRes.json(); if (Array.isArray(ed.events)) setEvents(ed.events); }
@@ -228,8 +232,14 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
 
   function selectEvent(evId: string) {
     setSelectedEventId(evId);
+    setRequestEventFilter(evId);
     const ev = events.find(e => e.id === evId);
     setRows(prev => prev.map(r => ({ ...r, eventId: evId || undefined, eventName: ev ? ev.title : r.eventName })));
+  }
+
+  function enterEvent(evId: string) {
+    selectEvent(evId);
+    setTab('issue');
   }
 
   async function toggleEventForm(ev: any) {
@@ -562,14 +572,33 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
       setEvents(prev => prev.map(e => e.id === eventDesignCtx.evId ? d.event : e));
       if (publish) {
         const tpl = buildVisualTemplate(eventDraftTheme);
-        const pres = await fetch('/api/certificates/templates', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: `${org?.name || slug} — ${eventDesignCtx.title}`, scope: 'studio', html: tpl.html, css: tpl.css, isPublished: true }),
-        });
-        const pd = await pres.json();
+        const existingTplId = (eventDraftTheme as any)._publishedTemplateId as string | undefined;
+        let pd: any;
+        if (existingTplId) {
+          const pres = await fetch(`/api/certificates/templates/${existingTplId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: `${org?.name || slug} — ${eventDesignCtx.title}`, html: tpl.html, css: tpl.css, isPublished: true }),
+          });
+          pd = await pres.json();
+        } else {
+          const pres = await fetch('/api/certificates/templates', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: `${org?.name || slug} — ${eventDesignCtx.title}`, scope: 'studio', html: tpl.html, css: tpl.css, isPublished: true }),
+          });
+          pd = await pres.json();
+          if (pd.success && pd.template?.id) {
+            const withId = { ...eventDraftTheme, _publishedTemplateId: pd.template.id };
+            setEventDraftTheme(withId);
+            await fetch(`/api/studio/certificates/orgs/${slug}/events`, {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: eventDesignCtx.evId, theme: JSON.stringify(withId) }),
+            }).catch(() => {});
+          }
+        }
         if (!pd.success) alert(pd.error || 'Saved to event, but publishing failed');
-        else alert('Event design saved and published to the design repository (public).');
+        else alert('Event design saved and published — already-issued certificates of this event now use the updated design.');
       } else {
         alert('Event certificate design saved — it now applies only to this event.');
       }
@@ -748,13 +777,13 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                             {active && <span className="text-[0.62rem] font-bold px-2 py-1 rounded-full bg-qsis text-white shrink-0">SELECTED</span>}
                           </div>
                           <div className="flex flex-wrap gap-1.5 mt-3">
-                            <button onClick={() => selectEvent(ev.id)}
+                            <button onClick={() => enterEvent(ev.id)}
                               className={`px-2.5 py-1.5 rounded-lg text-[0.68rem] font-bold transition cursor-pointer border-none ${active ? 'bg-dark-bg3 text-dark-text2' : 'bg-qsis text-white hover:opacity-90'}`}>
                               <i className="fas fa-certificate mr-1"></i>{active ? 'Selected for issuing' : 'Issue certificates'}
                             </button>
                             <button onClick={() => { setBuilderEventId(ev.id); setTab('requests'); }}
                               className="px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer border-none">
-                              <i className="fas fa-wpforms mr-1"></i>Build form
+                              <i className="fas fa-rectangle-list mr-1"></i>Build form
                             </button>
                             <button onClick={() => { setRequestEventFilter(ev.id); setTab('requests'); }}
                               className="px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer border-none">
@@ -784,7 +813,13 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
     </>
   );
 
+  useEffect(() => {
+    const ev = events.find(e => e.id === selectedEventId);
+    if (ev) { setEvSetTitle(ev.title || ''); setEvSetDate(ev.eventDate || ''); setEvSetDesc(ev.description || ''); }
+  }, [selectedEventId, events]);
+
   const filteredCerts = certs.filter(c => {
+    if (selectedEventId && c.eventId !== selectedEventId) return false;
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return c.memberName?.toLowerCase().includes(q) || c.certificateId?.toLowerCase().includes(q) || c.universityId?.toLowerCase().includes(q);
@@ -819,7 +854,12 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
               </div>
             )}
             <div>
-              <h1 className="text-xl font-bold text-dark-text">{org.name}</h1>
+              <h1 className="text-xl font-bold text-dark-text flex items-center gap-2">{org.name}
+                <button onClick={() => setOrgSettingsOpen(true)} title="Organization settings (name, slug, logo, team, delete)"
+                  className="w-8 h-8 rounded-lg bg-dark-bg2 border border-dark-border flex items-center justify-center text-dark-text2 hover:text-qsis hover:border-qsis/50 transition cursor-pointer">
+                  <i className="fas fa-gear text-sm"></i>
+                </button>
+              </h1>
               <p className="text-sm text-dark-text2 capitalize">{org.type} &middot; {certs.length} certificates issued</p>
             </div>
           </div>
@@ -831,23 +871,26 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
             className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'events' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
             <i className="fas fa-calendar-days mr-1.5"></i>Events ({events.length})
           </button>
-          <button onClick={() => setTab('issue')}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'issue' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
-            <i className="fas fa-plus mr-1.5"></i>Issue Certificates
-          </button>
-          <button onClick={() => setTab('issued')}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'issued' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
-            <i className="fas fa-list mr-1.5"></i>Issued ({certs.length})
-          </button>
-          <button onClick={() => setTab('requests')}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'requests' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
-            <i className="fas fa-inbox mr-1.5"></i>Form Requests ({requests.filter((r: any) => r.status === 'pending').length} pending)
-          </button>
-          <button onClick={() => setTab('team')}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'team' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
-            <i className="fas fa-gear mr-1.5"></i>Settings
-          </button>
-
+          {selectedEventId && (
+            <>
+              <button onClick={() => setTab('issue')}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'issue' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
+                <i className="fas fa-plus mr-1.5"></i>Issue Certificates
+              </button>
+              <button onClick={() => setTab('issued')}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'issued' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
+                <i className="fas fa-list mr-1.5"></i>Issued ({certs.filter((c: any) => c.eventId === selectedEventId).length})
+              </button>
+              <button onClick={() => setTab('requests')}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'requests' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
+                <i className="fas fa-inbox mr-1.5"></i>Form Requests ({requests.filter((r: any) => r.status === 'pending' && r.eventId === selectedEventId).length} pending)
+              </button>
+              <button onClick={() => setTab('settings')}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'settings' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
+                <i className="fas fa-gear mr-1.5"></i>Event Settings
+              </button>
+            </>
+          )}
         </div>
 
         {/* ═══ EVENTS TAB (default landing) ═══ */}
@@ -858,7 +901,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
         )}
 
         {/* ═══ ISSUE TAB ═══ */}
-        {tab === 'issue' && (
+        {tab === 'issue' && selectedEventId && (
           <div className="space-y-4">
             {/* Subscription Badge */}
             <div className="rounded-xl border border-dashed border-qsis/30 bg-qsis/5 p-3 flex items-center gap-3">
@@ -927,7 +970,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                 <div className="flex gap-2">
                   <button onClick={() => { setBuilderEventId(selectedEventId); setTab('requests'); }}
                     className="px-3 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-xs font-semibold hover:text-qsis transition cursor-pointer border-none">
-                    <i className="fas fa-wpforms mr-1"></i>Event form
+                    <i className="fas fa-rectangle-list mr-1"></i>Event form
                   </button>
                   <button onClick={() => setTab('events')}
                     className="px-3 py-1.5 rounded-lg border border-dark-border text-dark-text2 text-xs font-semibold hover:text-qsis transition cursor-pointer bg-dark-bg2">
@@ -1156,7 +1199,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
         )}
 
         {/* ═══ FORM REQUESTS TAB ═══ */}
-        {tab === 'requests' && (
+        {tab === 'requests' && selectedEventId && (
           <div className="space-y-4">
             <CertFormBuilder kind="studio" orgSlug={slug} presetEventId={builderEventId || undefined} />
             <div className="flex items-center gap-2 flex-wrap">
@@ -1229,7 +1272,15 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
         )}
 
         {/* ═══ TEAM TAB ═══ */}
-        {tab === 'team' && (
+        {orgSettingsOpen && (
+          <div className="fixed inset-0 z-[65] bg-black/60 overflow-y-auto">
+            <div className="max-w-4xl mx-auto px-4 py-6">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-bold text-dark-text"><i className="fas fa-gear text-qsis mr-2"></i>Organization Settings</h2>
+                <button onClick={() => setOrgSettingsOpen(false)} className="px-3.5 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text2 text-xs font-semibold hover:text-dark-text transition cursor-pointer">
+                  <i className="fas fa-times mr-1"></i>Close
+                </button>
+              </div>
           <div className="space-y-4">
             <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
               <h3 className="text-sm font-bold text-dark-text"><i className="fas fa-gear text-qsis mr-2"></i>Organization Settings</h3>
@@ -1385,10 +1436,94 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
               </div>
             )}
           </div>
+            </div>
+          </div>
         )}
 
+        {/* ═══ EVENT SETTINGS TAB ═══ */}
+        {tab === 'settings' && selectedEventId && (() => {
+          const ev = events.find(e => e.id === selectedEventId);
+          if (!ev) return null;
+          return (
+            <div className="space-y-4">
+              <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
+                <h3 className="text-sm font-bold text-dark-text"><i className="fas fa-gear text-qsis mr-2"></i>Event Settings — {ev.title}</h3>
+                <p className="text-[0.7rem] text-dark-text2 mt-1 max-w-xl">
+                  These details belong to <strong>this event only</strong>. Renaming the event or updating its certificate design/description applies to all already-issued certificates of this event — other events are untouched.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 max-w-xl">
+                  <div>
+                    <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Event title</label>
+                    <input type="text" value={evSetTitle} onChange={e => setEvSetTitle(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-sm outline-none focus:border-qsis" />
+                  </div>
+                  <div>
+                    <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Event date</label>
+                    <input type="date" value={evSetDate} onChange={e => setEvSetDate(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-sm outline-none focus:border-qsis" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="text-[0.68rem] text-dark-text2 mb-1 block font-semibold">Event description</label>
+                    <textarea value={evSetDesc} onChange={e => setEvSetDesc(e.target.value)} rows={3}
+                      className="w-full px-3 py-2.5 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-sm outline-none focus:border-qsis resize-y"
+                      placeholder="What this event is about…" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2 mt-3 max-w-xl">
+                  <div className="rounded-lg bg-dark-bg border border-dark-border p-2.5 text-center">
+                    <p className="text-base font-black text-dark-text">{certs.filter((c: any) => c.eventId === ev.id).length}</p>
+                    <p className="text-[0.62rem] text-dark-text3">Certificates issued</p>
+                  </div>
+                  <div className="rounded-lg bg-dark-bg border border-dark-border p-2.5 text-center">
+                    <p className="text-base font-black text-dark-text">{requests.filter((r: any) => r.eventId === ev.id && r.status === 'pending').length}</p>
+                    <p className="text-[0.62rem] text-dark-text3">Pending requests</p>
+                  </div>
+                  <div className="rounded-lg bg-dark-bg border border-dark-border p-2.5 text-center">
+                    <p className="text-[0.62rem] font-bold text-dark-text pt-1.5">{ev.theme ? 'Custom visual design' : 'Organization default'}</p>
+                    <p className="text-[0.62rem] text-dark-text3">Certificate design</p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 mt-4">
+                  <button onClick={async () => {
+                    try {
+                      const res = await fetch(`/api/studio/certificates/orgs/${slug}/events`, {
+                        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ id: ev.id, title: evSetTitle.trim(), eventDate: evSetDate || null, description: evSetDesc.trim() || null }),
+                      });
+                      const d = await res.json();
+                      if (d.success) {
+                        setEvents(prev => prev.map(x => x.id === ev.id ? d.event : x));
+                        setCerts(prev => prev.map((c: any) => c.eventId === ev.id ? { ...c, eventName: d.event.title } : c));
+                        alert('Event updated — issued certificates of this event now show the new name.');
+                      } else alert(d.error || 'Failed to save');
+                    } catch { alert('Network error'); }
+                  }} className="px-4 py-2.5 bg-qsis text-white rounded-lg text-sm font-bold hover:opacity-90 transition cursor-pointer border-none">
+                    <i className="fas fa-save mr-1"></i>Save Event Info
+                  </button>
+                  <button onClick={() => openEventDesign(ev)}
+                    className="px-4 py-2.5 bg-violet-600 text-white rounded-lg text-sm font-bold hover:opacity-90 transition cursor-pointer border-none">
+                    <i className="fas fa-palette mr-1"></i>Certificate Design (Visual Editor)
+                  </button>
+                </div>
+                <p className="text-[0.68rem] text-dark-text3 mt-3">
+                  Design texts for this event: intro <span className="text-dark-text2">“{ev.theme ? (JSON.parse(ev.theme)?.design?.text?.intro || '—') : '—'}”</span>
+                  {ev.theme ? JSON.parse(ev.theme)?.design?.text?.appreciation ? <> · appreciation <span className="text-dark-text2">“{JSON.parse(ev.theme).design.text.appreciation}”</span></> : null : null}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-red-500/40 bg-red-500/5 p-5">
+                <h3 className="text-sm font-bold text-red-400"><i className="fas fa-triangle-exclamation mr-2"></i>Delete Event</h3>
+                <p className="text-[0.72rem] text-dark-text2 mt-1 max-w-xl">Delete this event and its forms. Already-issued certificates keep their printed event name.</p>
+                <button onClick={async () => { await handleDeleteEvent(ev); setTab('events'); }}
+                  className="mt-3 px-4 py-2.5 bg-red-500 text-white rounded-lg text-sm font-bold hover:bg-red-600 transition cursor-pointer border-none">
+                  <i className="fas fa-trash mr-1.5"></i>Delete Event
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* ═══ ISSUED TAB ═══ */}
-        {tab === 'issued' && (
+        {tab === 'issued' && selectedEventId && (
           <div className="space-y-4">
             {/* Search */}
             <div className="bg-dark-bg2 border border-dark-border rounded-xl p-4">

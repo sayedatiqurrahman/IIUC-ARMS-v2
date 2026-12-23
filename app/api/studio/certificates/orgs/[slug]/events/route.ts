@@ -84,6 +84,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
       where: { id: String(body.id), orgId: r.org!.id },
       data,
     });
+    // Event rename propagates to everything already issued/submitted under it.
+    if (data.title && data.title !== undefined) {
+      await prisma.studioCertificate.updateMany({ where: { eventId: event.id }, data: { eventName: data.title } }).catch(() => {});
+      await prisma.certificateFormRequest.updateMany({ where: { eventId: event.id }, data: { eventName: data.title } }).catch(() => {});
+      await prisma.certificateForm.updateMany({ where: { eventId: event.id }, data: { eventName: data.title } }).catch(() => {});
+    }
     return NextResponse.json({ success: true, event });
   } catch {
     return NextResponse.json({ error: 'Failed to update event' }, { status: 500 });

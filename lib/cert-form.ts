@@ -126,6 +126,15 @@ export function semesterField(): CertFormField {
   };
 }
 
+// Normal (non-certificate) starter fields for standalone Studio forms.
+export function defaultStandaloneFields(): CertFormField[] {
+  return [
+    { key: 'name', label: 'Your name', bnLabel: 'আপনার নাম', type: 'text', required: true, placeholder: 'Full name' },
+    { key: 'email', label: 'Email', bnLabel: 'ইমেইল', type: 'email', required: true, placeholder: 'you@example.com', mapTo: 'email' },
+    { key: 'message', label: 'Message', bnLabel: 'বার্তা', type: 'textarea', required: false, placeholder: 'Write your response…' },
+  ];
+}
+
 export function defaultFormFields(): CertFormField[] {
   return [
     { key: 'memberName', label: 'Full Name', bnLabel: 'পূর্ণ নাম', type: 'text', required: true, placeholder: 'Md. Abdul Karim', mapTo: 'memberName' },

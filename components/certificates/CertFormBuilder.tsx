@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CertFormField, CERT_FORM_FIELD_TYPES, CERT_FORM_MAP_TARGETS, CERT_FORM_THEMES,
-  defaultFormFields, semesterField, parseFormFields,
+  defaultFormFields, defaultStandaloneFields, semesterField, parseFormFields,
 } from '@/lib/cert-form';
 
 // Google-Form-style certificate form / quiz builder.
@@ -13,6 +13,7 @@ import {
 
 interface Props {
   kind: 'studio' | 'club' | 'standalone';
+  pageMode?: boolean; // standalone tool page: list first, click a form to edit/manage it
   orgSlug?: string;
   clubSlug?: string;
   presetEventId?: string;
@@ -26,7 +27,7 @@ function keyFromLabel(label: string, idx: number): string {
   return k || `field${idx + 1}`;
 }
 
-export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId }: Props) {
+export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId, pageMode }: Props) {
   const isStandalone = kind === 'standalone';
   const [events, setEvents] = useState<{ id: string; title: string }[]>([]);
   const [forms, setForms] = useState<any[]>([]);
@@ -50,7 +51,15 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
   const [quizShowResult, setQuizShowResult] = useState(true);
   const [issuanceMode, setIssuanceMode] = useState<'approval' | 'auto'>('approval');
   const [requireLogin, setRequireLogin] = useState(false);
+  const [themeColor, setThemeColor] = useState('');
+  const [themeMode, setThemeMode] = useState<'light' | 'dark'>('light');
+  const descRef = useRef<HTMLTextAreaElement | null>(null);
   const [expandedSlug, setExpandedSlug] = useState<string | null>(null);
+  const [screen, setScreen] = useState<'list' | 'edit'>('list');
+  const [manageSlug, setManageSlug] = useState<string | null>(null);
+  const [membersMap, setMembersMap] = useState<Record<string, any>>({});
+  const [newMemberEmail, setNewMemberEmail] = useState('');
+  const [newMemberRole, setNewMemberRole] = useState<'admin' | 'moderator'>('moderator');
   const [subsMap, setSubsMap] = useState<Record<string, any[]>>({});
   const [subsLoading, setSubsLoading] = useState(false);
   // Drag & drop reorder
@@ -83,7 +92,7 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
   function resetSettings() {
     setFormType('form'); setTheme('classic'); setLanguage('both');
     setSubmitButtonText(''); setMaxSubmissions(''); setClosesAt('');
-    setPassPercent(''); setQuizShowResult(true); setIssuanceMode('approval'); setRequireLogin(false);
+    setPassPercent(''); setQuizShowResult(true); setIssuanceMode('approval'); setRequireLogin(false); setThemeColor(''); setThemeMode('light');
   }
 
   function openCreate() {
@@ -91,10 +100,11 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
     setTitle('');
     setDescription('');
     setEventId(presetEventId || '');
-    setFields(defaultFormFields());
+    setFields(isStandalone ? defaultStandaloneFields() : defaultFormFields());
     resetSettings();
     setMsg('');
     setShowEditor(true);
+    if (pageMode) setScreen('edit');
   }
 
   function openEdit(f: any) {
@@ -113,8 +123,11 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
     setQuizShowResult(f.quizShowResult !== false);
     setIssuanceMode(f.issuanceMode === 'auto' ? 'auto' : 'approval');
     setRequireLogin(!!f.requireLogin);
+    setThemeColor(f.themeColor || '');
+    setThemeMode(f.themeMode === 'dark' || (!f.themeMode && f.theme === 'dark') ? 'dark' : 'light');
     setMsg('');
     setShowEditor(true);
+    if (pageMode) setScreen('edit');
   }
 
   function updateField(i: number, patch: Partial<CertFormField>) {
@@ -151,6 +164,20 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
     });
   }
 
+  function wrapDesc(marker: string) {
+    const ta = descRef.current;
+    if (!ta) return;
+    const start = ta.selectionStart ?? description.length;
+    const end = ta.selectionEnd ?? description.length;
+    const sel = description.slice(start, end) || 'text';
+    const next = description.slice(0, start) + marker + sel + marker + description.slice(end);
+    setDescription(next);
+    requestAnimationFrame(() => {
+      ta.focus();
+      ta.setSelectionRange(start + marker.length, end + marker.length);
+    });
+  }
+
   async function handleSave() {
     if (!isStandalone && !eventId) { setMsg('Select an event first — every certificate form lives under an event.'); return; }
     if (title.trim().length < 3) { setMsg('Give the form a title (min 3 characters).'); return; }
@@ -175,6 +202,8 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
         quizShowResult,
         issuanceMode,
         requireLogin,
+        themeColor: themeColor || null,
+        themeMode,
       };
       const res = editingSlug
         ? await fetch(`/api/certificates/forms/${editingSlug}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
@@ -190,6 +219,67 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
       setMsg('Network error');
     }
     setSaving(false);
+  }
+
+  useEffect(() => {
+    if (pageMode && screen === 'edit' && editingSlug && !membersMap[editingSlug]) {
+      fetch(`/api/certificates/forms/${editingSlug}/members`)
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { if (d) setMembersMap(prev => ({ ...prev, [editingSlug]: d })); })
+        .catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageMode, screen, editingSlug]);
+
+  async function toggleManage(f: any) {
+    if (manageSlug === f.publicSlug) { setManageSlug(null); return; }
+    setManageSlug(f.publicSlug);
+    if (!membersMap[f.publicSlug]) {
+      try {
+        const res = await fetch(`/api/certificates/forms/${f.publicSlug}/members`);
+        if (res.ok) {
+          const d = await res.json();
+          setMembersMap(prev => ({ ...prev, [f.publicSlug]: d }));
+        }
+      } catch {}
+    }
+  }
+
+  async function addFormMember(slug: string) {
+    const email = newMemberEmail.trim().toLowerCase();
+    if (!email) return;
+    try {
+      const res = await fetch(`/api/certificates/forms/${slug}/members`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, role: newMemberRole }),
+      });
+      const d = await res.json();
+      if (d.success) {
+        setNewMemberEmail('');
+        setMembersMap(prev => ({ ...prev, [slug]: { ...prev[slug], members: [...(prev[slug]?.members || []).filter((m: any) => m.email !== email), d.member].sort((a: any, b: any) => (a.role === 'owner' ? -1 : 0)) } }));
+      } else alert(d.error || 'Failed to add member');
+    } catch { alert('Network error'); }
+  }
+
+  async function changeFormMemberRole(slug: string, email: string, role: 'admin' | 'moderator') {
+    try {
+      const res = await fetch(`/api/certificates/forms/${slug}/members`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, role }),
+      });
+      const d = await res.json();
+      if (d.success) setMembersMap(prev => ({ ...prev, [slug]: { ...prev[slug], members: (prev[slug]?.members || []).map((m: any) => m.email === email ? { ...m, role: d.member.role } : m) } }));
+      else alert(d.error || 'Failed to update role');
+    } catch { alert('Network error'); }
+  }
+
+  async function removeFormMember(slug: string, email: string) {
+    try {
+      const res = await fetch(`/api/certificates/forms/${slug}/members?email=${encodeURIComponent(email)}`, { method: 'DELETE' });
+      const d = await res.json();
+      if (d.success) setMembersMap(prev => ({ ...prev, [slug]: { ...prev[slug], members: (prev[slug]?.members || []).filter((m: any) => m.email !== email) } }));
+      else alert(d.error || 'Failed to remove member');
+    } catch { alert('Network error'); }
   }
 
   async function toggleResponses(f: any) {
@@ -237,7 +327,7 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h3 className="text-sm font-bold text-dark-text">
-            <i className="fas fa-wpforms text-qsis mr-2"></i>
+            <i className="fas fa-rectangle-list text-qsis mr-2"></i>
             {isStandalone ? 'Standalone Forms & Quizzes' : 'Certificate Forms'} <span className="text-dark-text3 font-semibold">{isStandalone ? '(direct Google-Form style)' : '(under events)'}</span>
           </h3>
           <p className="text-[0.7rem] text-dark-text2 mt-1 max-w-lg">
@@ -252,7 +342,7 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
         </button>
       </div>
 
-      {loading ? (
+      {pageMode && screen === 'edit' ? null : loading ? (
         <div className="space-y-2 mt-4" aria-busy="true">
           {[0, 1].map(i => (
             <div key={i} className="rounded-xl border border-dark-border bg-dark-bg p-4 animate-pulse">
@@ -275,7 +365,7 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
               <div className="flex items-start justify-between gap-3 flex-wrap">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-dark-text flex items-center gap-2 flex-wrap">
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: (CERT_FORM_THEMES.find(t => t.value === f.theme) || CERT_FORM_THEMES[0]).accent }}></span>
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: f.themeColor || (CERT_FORM_THEMES.find(t => t.value === f.theme) || CERT_FORM_THEMES[0]).accent }}></span>
                     {f.title}
                     {f.eventName && <span className="text-[0.62rem] font-bold px-2 py-0.5 rounded-full bg-qsis/15 text-qsis"><i className="fas fa-calendar-check mr-1"></i>{f.eventName}</span>}
                     {f.formType === 'quiz' && <span className="text-[0.62rem] font-bold px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-400"><i className="fas fa-circle-question mr-1"></i>QUIZ{f.passPercent != null ? ` · pass ${f.passPercent}%` : ''}</span>}
@@ -311,6 +401,10 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
                   </div>
                 </div>
                 <div className="flex gap-1.5 shrink-0">
+                  <button onClick={() => toggleManage(f)} title="Manage this form (team, responses & settings)"
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer border-none ${manageSlug === f.publicSlug ? 'bg-qsis text-white' : 'bg-dark-bg3 text-dark-text2 hover:text-qsis'}`}>
+                    <i className="fas fa-users-gear text-xs"></i>
+                  </button>
                   <button onClick={() => toggleResponses(f)} title="View responses"
                     className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer border-none ${expandedSlug === f.publicSlug ? 'bg-qsis text-white' : 'bg-dark-bg3 text-dark-text2 hover:text-qsis'}`}>
                     <i className="fas fa-list-check text-xs"></i>
@@ -362,41 +456,158 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
                   })}
                 </div>
               )}
+              {manageSlug === f.publicSlug && (
+                <div className="mt-3 pt-3 border-t border-dark-border space-y-3">
+                  <p className="text-xs font-bold text-dark-text"><i className="fas fa-users-gear text-qsis mr-1"></i>Form Management — {f.title}</p>
+                  {membersMap[f.publicSlug] ? (
+                    <>
+                      <p className="text-[0.7rem] text-dark-text2">
+                        Your role: <span className="font-bold text-qsis">{String(membersMap[f.publicSlug].myRole || 'member').toUpperCase()}</span>
+                        {' '}· The maker (owner) and form admins/moderators added by email can log in and manage this form. Admins can also manage the team and delete the form; moderators can edit fields, settings and view responses.
+                      </p>
+                      <div className="space-y-1.5">
+                        {(membersMap[f.publicSlug].members || []).map((m: any) => (
+                          <div key={m.id || m.email} className="flex items-center justify-between gap-2 bg-dark-bg2 border border-dark-border rounded-lg px-3 py-2 flex-wrap">
+                            <span className="text-xs text-dark-text flex items-center gap-2 min-w-0">
+                              <i className={`fas ${m.role === 'owner' ? 'fa-crown text-yellow-400' : m.role === 'admin' ? 'fa-shield-halved text-violet-400' : 'fa-user text-dark-text3'}`}></i>
+                              <span className="truncate">{m.email}</span>
+                            </span>
+                            {m.role === 'owner' ? (
+                              <span className="text-[0.62rem] font-bold px-2 py-1 rounded-full bg-yellow-500/15 text-yellow-400">MAKER</span>
+                            ) : membersMap[f.publicSlug].canAdminister ? (
+                              <span className="flex items-center gap-1.5">
+                                <select value={m.role} onChange={e => changeFormMemberRole(f.publicSlug, m.email, e.target.value as 'admin' | 'moderator')}
+                                  className="px-2 py-1 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-[0.68rem] font-semibold outline-none cursor-pointer">
+                                  <option value="moderator">Moderator</option>
+                                  <option value="admin">Admin</option>
+                                </select>
+                                <button onClick={() => removeFormMember(f.publicSlug, m.email)} className="text-red-400 hover:text-red-300 bg-transparent border-none cursor-pointer text-xs"><i className="fas fa-user-minus"></i></button>
+                              </span>
+                            ) : (
+                              <span className="text-[0.62rem] font-bold px-2 py-1 rounded-full bg-dark-bg3 text-dark-text2">{String(m.role).toUpperCase()}</span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      {membersMap[f.publicSlug].canAdminister && (
+                        <div className="flex flex-wrap gap-2">
+                          <input type="email" value={newMemberEmail} onChange={e => setNewMemberEmail(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter') addFormMember(f.publicSlug); }}
+                            className="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-xs outline-none focus:border-qsis"
+                            placeholder="colleague@email.com" />
+                          <select value={newMemberRole} onChange={e => setNewMemberRole(e.target.value as 'admin' | 'moderator')}
+                            className="px-2.5 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-xs font-semibold outline-none cursor-pointer">
+                            <option value="moderator">Moderator</option>
+                            <option value="admin">Admin</option>
+                          </select>
+                          <button onClick={() => addFormMember(f.publicSlug)}
+                            className="px-3.5 py-2 bg-qsis text-white rounded-lg text-xs font-bold hover:opacity-90 transition cursor-pointer border-none">
+                            <i className="fas fa-user-plus mr-1"></i>Add
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-xs text-dark-text2"><i className="fas fa-spinner fa-spin mr-1"></i>Loading team…</p>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>
       )}
 
-      {showEditor && (
+      {showEditor && (!pageMode || screen === 'edit') && (
         <div className="mt-4 rounded-xl border border-qsis/40 bg-dark-bg p-4 space-y-4">
           <div className="flex items-center justify-between">
-            <h4 className="text-sm font-bold text-dark-text">{editingSlug ? 'Edit Form' : 'New Certificate Form'}</h4>
+            <h4 className="text-sm font-bold text-dark-text">
+              {pageMode && (
+                <button type="button" onClick={() => { setScreen('list'); setShowEditor(false); }}
+                  className="mr-2 px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.7rem] font-semibold hover:text-qsis transition cursor-pointer border-none">
+                  <i className="fas fa-arrow-left mr-1"></i>All forms
+                </button>
+              )}
+              {editingSlug ? 'Edit Form' : 'New Certificate Form'}
+            </h4>
             <button onClick={() => setShowEditor(false)} className="text-dark-text3 hover:text-dark-text bg-transparent border-none cursor-pointer"><i className="fas fa-times"></i></button>
           </div>
 
-          {/* Form type + theme + language */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div>
-              <label className={labelCls}>Form type</label>
-              <div className="flex gap-1.5">
-                <button type="button" onClick={() => setFormType('form')}
-                  className={`flex-1 px-2 py-2 rounded-lg text-[0.7rem] font-bold transition cursor-pointer border-none ${formType === 'form' ? 'bg-qsis text-white' : 'bg-dark-bg3 text-dark-text2 hover:text-qsis'}`}>
-                  <i className="fas fa-file-lines mr-1"></i>Certificate Form
-                </button>
-                <button type="button" onClick={() => setFormType('quiz')}
-                  className={`flex-1 px-2 py-2 rounded-lg text-[0.7rem] font-bold transition cursor-pointer border-none ${formType === 'quiz' ? 'bg-violet-600 text-white' : 'bg-dark-bg3 text-dark-text2 hover:text-violet-400'}`}>
-                  <i className="fas fa-circle-question mr-1"></i>Quiz
-                </button>
+          {pageMode && editingSlug && membersMap[editingSlug] && (
+            <div className="rounded-xl border border-dark-border bg-dark-bg2 p-3 space-y-2">
+              <p className="text-xs font-bold text-dark-text"><i className="fas fa-users-gear text-qsis mr-1"></i>Form Management — maker, admins &amp; moderators</p>
+              <p className="text-[0.7rem] text-dark-text2">
+                Your role: <span className="font-bold text-qsis">{String(membersMap[editingSlug].myRole || 'member').toUpperCase()}</span>
+                {' '}· People added by email can log in and manage <strong>this form only</strong>. Admins also manage the team &amp; delete; moderators edit fields/settings and view responses.
+              </p>
+              <div className="space-y-1.5">
+                {(membersMap[editingSlug].members || []).map((m: any) => (
+                  <div key={m.id || m.email} className="flex items-center justify-between gap-2 bg-dark-bg border border-dark-border rounded-lg px-3 py-2 flex-wrap">
+                    <span className="text-xs text-dark-text flex items-center gap-2 min-w-0">
+                      <i className={`fas ${m.role === 'owner' ? 'fa-crown text-yellow-400' : m.role === 'admin' ? 'fa-shield-halved text-violet-400' : 'fa-user text-dark-text3'}`}></i>
+                      <span className="truncate">{m.email}</span>
+                    </span>
+                    {m.role === 'owner' ? (
+                      <span className="text-[0.62rem] font-bold px-2 py-1 rounded-full bg-yellow-500/15 text-yellow-400">MAKER</span>
+                    ) : membersMap[editingSlug].canAdminister ? (
+                      <span className="flex items-center gap-1.5">
+                        <select value={m.role} onChange={e => changeFormMemberRole(editingSlug, m.email, e.target.value as 'admin' | 'moderator')}
+                          className="px-2 py-1 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-[0.68rem] font-semibold outline-none cursor-pointer">
+                          <option value="moderator">Moderator</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                        <button onClick={() => removeFormMember(editingSlug, m.email)} className="text-red-400 hover:text-red-300 bg-transparent border-none cursor-pointer text-xs"><i className="fas fa-user-minus"></i></button>
+                      </span>
+                    ) : (
+                      <span className="text-[0.62rem] font-bold px-2 py-1 rounded-full bg-dark-bg3 text-dark-text2">{String(m.role).toUpperCase()}</span>
+                    )}
+                  </div>
+                ))}
               </div>
+              {membersMap[editingSlug].canAdminister && (
+                <div className="flex flex-wrap gap-2">
+                  <input type="email" value={newMemberEmail} onChange={e => setNewMemberEmail(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') addFormMember(editingSlug); }}
+                    className="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-xs outline-none focus:border-qsis"
+                    placeholder="colleague@email.com" />
+                  <select value={newMemberRole} onChange={e => setNewMemberRole(e.target.value as 'admin' | 'moderator')}
+                    className="px-2.5 py-2 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-xs font-semibold outline-none cursor-pointer">
+                    <option value="moderator">Moderator</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                  <button onClick={() => addFormMember(editingSlug)}
+                    className="px-3.5 py-2 bg-qsis text-white rounded-lg text-xs font-bold hover:opacity-90 transition cursor-pointer border-none">
+                    <i className="fas fa-user-plus mr-1"></i>Add
+                  </button>
+                </div>
+              )}
             </div>
+          )}
+
+          {/* Form type + theme + language */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
-              <label className={labelCls}>Theme</label>
-              <div className="flex items-center gap-1.5">
+              <label className={labelCls}>Theme color &amp; mode</label>
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {CERT_FORM_THEMES.map(t => (
-                  <button key={t.value} type="button" title={t.label} onClick={() => setTheme(t.value)}
-                    className={`w-8 h-8 rounded-full cursor-pointer transition hover:scale-110 ${theme === t.value ? 'ring-2 ring-qsis ring-offset-2 ring-offset-dark-bg' : 'border border-dark-border'}`}
+                  <button key={t.value} type="button" title={t.label} onClick={() => { setTheme(t.value); setThemeColor(t.accent); if (t.value === 'dark') setThemeMode('dark'); }}
+                    className={`w-8 h-8 rounded-full cursor-pointer transition hover:scale-110 ${theme === t.value && !themeColor ? 'ring-2 ring-qsis ring-offset-2 ring-offset-dark-bg' : 'border border-dark-border'}`}
                     style={{ background: t.accent }} />
                 ))}
+                <input type="color" value={themeColor || '#059669'} onChange={e => setThemeColor(e.target.value)}
+                  title="Custom color" className="w-9 h-8 rounded cursor-pointer border border-dark-border bg-transparent" />
+                <input type="text" value={themeColor} onChange={e => setThemeColor(e.target.value.trim())}
+                  placeholder="#059669" className="w-24 px-2 py-1.5 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-[0.7rem] font-mono outline-none focus:border-qsis" />
+                {themeColor && <span className="text-[0.62rem] font-bold px-2 py-0.5 rounded-full bg-qsis/15 text-qsis">CUSTOM</span>}
+              </div>
+              <div className="flex gap-1.5 mt-2">
+                <button type="button" onClick={() => setThemeMode('light')}
+                  className={`flex-1 px-2 py-1.5 rounded-lg text-[0.7rem] font-bold transition cursor-pointer border-none ${themeMode === 'light' ? 'bg-qsis text-white' : 'bg-dark-bg3 text-dark-text2 hover:text-qsis'}`}>
+                  <i className="fas fa-sun mr-1"></i>Light mode
+                </button>
+                <button type="button" onClick={() => setThemeMode('dark')}
+                  className={`flex-1 px-2 py-1.5 rounded-lg text-[0.7rem] font-bold transition cursor-pointer border-none ${themeMode === 'dark' ? 'bg-qsis text-white' : 'bg-dark-bg3 text-dark-text2 hover:text-qsis'}`}>
+                  <i className="fas fa-moon mr-1"></i>Dark mode
+                </button>
               </div>
             </div>
             <div>
@@ -430,13 +641,28 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
             )}
             <div className={isStandalone ? 'sm:col-span-2' : ''}>
               <label className={labelCls}>Description (shown at top of the public form)</label>
-              <input value={description} onChange={e => setDescription(e.target.value)} className={inputCls} placeholder="Fill your details to receive your certificate…" />
+              <div className="flex items-center gap-1 mb-1.5">
+                <button type="button" title="Bold" onClick={() => wrapDesc('**')} className="w-8 h-7 rounded-md bg-dark-bg3 text-dark-text2 hover:text-qsis font-black text-xs transition cursor-pointer border-none">B</button>
+                <button type="button" title="Italic" onClick={() => wrapDesc('*')} className="w-8 h-7 rounded-md bg-dark-bg3 text-dark-text2 hover:text-qsis italic text-xs transition cursor-pointer border-none">I</button>
+                <button type="button" title="Underline" onClick={() => wrapDesc('__')} className="w-8 h-7 rounded-md bg-dark-bg3 text-dark-text2 hover:text-qsis underline text-xs transition cursor-pointer border-none">U</button>
+                <span className="text-[0.62rem] text-dark-text3 ml-1">Select text, then B / I / U — or type **bold**, *italic*, __underline__</span>
+              </div>
+              <textarea ref={descRef} rows={3} value={description} onChange={e => setDescription(e.target.value)} className={inputCls + ' resize-y'}
+                placeholder="Fill your details to receive your certificate…" />
             </div>
           </div>
 
           {/* Auto-close + quiz settings */}
           <div className="rounded-xl border border-dark-border bg-dark-bg2 p-3">
-            <p className="text-[0.7rem] font-bold text-dark-text2 mb-2"><i className="fas fa-clock mr-1"></i>AUTO-CLOSE <span className="font-normal text-dark-text3">(either, both, or neither — leave blank to disable that rule)</span></p>
+            <div className="flex items-center gap-3 flex-wrap mb-3">
+              <span className="text-[0.7rem] font-bold text-dark-text2"><i className="fas fa-gear mr-1"></i>FORM SETTINGS</span>
+              <select value={formType} onChange={e => setFormType(e.target.value as 'form' | 'quiz')}
+                className="px-2.5 py-1.5 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-xs font-semibold outline-none cursor-pointer">
+                <option value="form">Certificate / normal form</option>
+                <option value="quiz">Quiz (auto-graded questions)</option>
+              </select>
+              <span className="text-[0.65rem] text-dark-text3">Auto-close below — either, both, or neither:</span>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <div>
                 <label className={labelCls}>Close after N responses</label>

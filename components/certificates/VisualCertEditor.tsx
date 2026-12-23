@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildTemplateValues, renderTemplateDocument, buildVisualTemplate } from '@/lib/cert-template';
 import { CertTheme, THEME_PRESETS, resolveDesign } from '@/lib/cert-theme';
 import GoogleFontSelect from '@/components/studio/GoogleFontSelect';
+import { downscaleImage } from '@/lib/image-upload';
 
 // Canva-style direct editor: the certificate itself is the editing surface.
 // Click any text on the canvas and type; style controls for the selected
@@ -41,9 +42,11 @@ export default function VisualCertEditor({ theme, onChange, cert, onBlank }: Pro
   const wrapRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const editingRef = useRef(false);
+  const committedRef = useRef<CertTheme>(theme);
   const [scale, setScale] = useState(0.6);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [committed, setCommitted] = useState<CertTheme>(theme);
+  useEffect(() => { committedRef.current = committed; }, [committed]);
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedText, setSelectedText] = useState('');
 
@@ -113,25 +116,122 @@ export default function VisualCertEditor({ theme, onChange, cert, onBlank }: Pro
     if (!d) return;
     const style = d.createElement('style');
     style.textContent =
-      '[data-vfield]{cursor:text;border-radius:4px;transition:outline-color .12s}' +
-      '[data-vfield]:hover{outline:1.5px dashed #14b8a6;outline-offset:3px}' +
+      '[data-vfield]{cursor:grab;border-radius:4px}' +
+      '[data-vfield]:hover,[data-token]:hover,[data-shape]:hover,[data-image]:hover{outline:1.5px dashed #14b8a6;outline-offset:3px}' +
       '[data-vfield]:focus{outline:2px solid #14b8a6;outline-offset:3px}' +
       '[data-vfield]:empty{display:block!important;min-height:1.15em;min-width:90px}' +
       '[data-vfield]:empty::before{content:attr(data-placeholder);color:#9aa0a6;font-style:italic;font-size:.7em}' +
-      '[data-token]{cursor:pointer;border-radius:4px}' +
-      '[data-token]:hover{outline:1.5px dashed #8b5cf6;outline-offset:3px}';
+      '[data-token]{cursor:grab;border-radius:4px}' +
+      '[data-shape],[data-image]{cursor:grab}' +
+      '[data-el-selected]{outline:2px solid #14b8a6!important;outline-offset:3px}';
     d.head.appendChild(style);
+
+    const selectEl = (el: any, sel: string, text: string) => {
+      d.querySelectorAll('[data-el-selected]').forEach((n: any) => n.removeAttribute('data-el-selected'));
+      el.setAttribute('data-el-selected', 'true');
+      setSelected(sel);
+      setSelectedText(text);
+    };
+
+    const basePosFor = (key: string) => {
+      const designNow = resolveDesign((committedRef.current as any)?.design);
+      if (key.startsWith('shape:')) {
+        const sh = (designNow.shapes || []).find((x: any) => x.id === key.slice(6));
+        return { x: sh?.x || 0, y: sh?.y || 0 };
+      }
+      if (key.startsWith('image:')) {
+        const im = (designNow.images || []).find((x: any) => x.id === key.slice(6));
+        return { x: im?.x || 0, y: im?.y || 0 };
+      }
+      const pos = (designNow.positions || {})[key];
+      return { x: pos?.x || 0, y: pos?.y || 0 };
+    };
+
+    const applyLive = (el: any, key: string, pos: { x: number; y: number }) => {
+      if (key.startsWith('shape:') || key.startsWith('image:')) {
+        el.style.left = pos.x + 'px';
+        el.style.top = pos.y + 'px';
+      } else {
+        el.style.transform = `translate(${pos.x}px,${pos.y}px)`;
+      }
+    };
+
+    const commitPosition = (key: string, pos: { x: number; y: number }) => {
+      patchTheme(t => {
+        const designNow = resolveDesign(t.design);
+        if (key.startsWith('shape:')) {
+          const id = key.slice(6);
+          return { ...t, design: { ...designNow, shapes: (designNow.shapes || []).map((sh: any) => sh.id === id ? { ...sh, x: pos.x, y: pos.y } : sh) } };
+        }
+        if (key.startsWith('image:')) {
+          const id = key.slice(6);
+          return { ...t, design: { ...designNow, images: (designNow.images || []).map((im: any) => im.id === id ? { ...im, x: pos.x, y: pos.y } : im) } };
+        }
+        return { ...t, design: { ...designNow, positions: { ...(designNow.positions || {}), [key]: pos } } };
+      });
+    };
+
+    const attachDrag = (el: any, key: string) => {
+      el.addEventListener('pointerdown', (e: any) => {
+        if (el.getAttribute('contenteditable') === 'true' && d.activeElement === el) return;
+        const startX = e.clientX; const startY = e.clientY;
+        const base = basePosFor(key);
+        let dragging = false;
+        let cur = { ...base };
+        const move = (ev: any) => {
+          const dx = ev.clientX - startX; const dy = ev.clientY - startY;
+          if (!dragging && Math.hypot(dx, dy) < 3) return;
+          dragging = true;
+          cur = { x: Math.round(base.x + dx), y: Math.round(base.y + dy) };
+          applyLive(el, key, cur);
+        };
+        const up = () => {
+          d.removeEventListener('pointermove', move);
+          d.removeEventListener('pointerup', up);
+          if (dragging) commitPosition(key, cur);
+        };
+        d.addEventListener('pointermove', move);
+        d.addEventListener('pointerup', up);
+      });
+    };
+
+    d.querySelectorAll('[data-token]').forEach((el: any) => {
+      const key = el.getAttribute('data-token') || '';
+      attachDrag(el, key);
+      el.addEventListener('click', () => selectEl(el, 'token:' + key, ''));
+    });
+    d.querySelectorAll('[data-shape]').forEach((el: any) => {
+      const key = 'shape:' + (el.getAttribute('data-shape') || '');
+      attachDrag(el, key);
+      el.addEventListener('click', () => selectEl(el, key, ''));
+    });
+    d.querySelectorAll('[data-image]').forEach((el: any) => {
+      const key = 'image:' + (el.getAttribute('data-image') || '');
+      attachDrag(el, key);
+      el.addEventListener('click', () => selectEl(el, key, ''));
+    });
     d.querySelectorAll('[data-vfield]').forEach((el: any) => {
-      el.setAttribute('contenteditable', 'true');
-      el.setAttribute('spellcheck', 'false');
+      const field = el.getAttribute('data-vfield');
+      attachDrag(el, field);
+      el.addEventListener('click', () => selectEl(el, field, el.textContent || ''));
+      el.addEventListener('dblclick', () => {
+        el.setAttribute('contenteditable', 'true');
+        el.focus();
+        try {
+          const range = d.createRange();
+          range.selectNodeContents(el);
+          range.collapse(false);
+          const sel = d.getSelection();
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+        } catch {}
+      });
       el.addEventListener('focus', () => {
         editingRef.current = true;
-        const field = el.getAttribute('data-vfield');
-        setSelected(field);
-        setSelectedText(el.textContent || '');
+        selectEl(el, field, el.textContent || '');
       });
       el.addEventListener('blur', () => {
-        // Commit on next tick so a click on another element selects first.
+        el.setAttribute('contenteditable', 'false');
         setTimeout(() => commitFromCanvas(), 80);
       });
     });
@@ -140,7 +240,10 @@ export default function VisualCertEditor({ theme, onChange, cert, onBlank }: Pro
   function focusField(field: string) {
     const d = iframeRef.current?.contentDocument;
     const el: any = d?.querySelector(`[data-vfield="${field}"]`);
-    if (el) { el.focus(); }
+    if (el) {
+      el.setAttribute('contenteditable', 'true');
+      el.focus();
+    }
   }
 
   function patchTheme(patch: (t: CertTheme) => CertTheme) {
@@ -251,6 +354,145 @@ export default function VisualCertEditor({ theme, onChange, cert, onBlank }: Pro
           ) : (
             <p className="text-[0.68rem] text-dark-text3">Click a text element on the certificate (or above) to edit its words, size and color here.</p>
           )}
+        </div>
+
+        {(() => {
+          const selKey = selected;
+          const posKey = selKey?.startsWith('token:') ? selKey.slice(6) : selKey;
+          const selShape = selKey?.startsWith('shape:') ? (design.shapes || []).find((x: any) => x.id === selKey.slice(6)) : null;
+          const selImage = selKey?.startsWith('image:') ? (design.images || []).find((x: any) => x.id === selKey.slice(6)) : null;
+          const selPos = selShape ? { x: selShape.x, y: selShape.y } : selImage ? { x: selImage.x, y: selImage.y } : (posKey ? (design.positions?.[posKey] || { x: 0, y: 0 }) : { x: 0, y: 0 });
+          const isAbs = !!selShape || !!selImage;
+          const applyPos = (x: number, y: number) => {
+            if (!posKey) return;
+            patchTheme(t => {
+              const dn = resolveDesign(t.design);
+              if (selShape) return { ...t, design: { ...dn, shapes: (dn.shapes || []).map((sh: any) => sh.id === selShape.id ? { ...sh, x, y } : sh) } };
+              if (selImage) return { ...t, design: { ...dn, images: (dn.images || []).map((im: any) => im.id === selImage.id ? { ...im, x, y } : im) } };
+              return { ...t, design: { ...dn, positions: { ...(dn.positions || {}), [posKey]: { x, y } } } };
+            });
+          };
+          const elSt = posKey && !selShape && !selImage ? (design.elementStyles?.[posKey] || {}) : {};
+          const applyElSt = (patch: any) => {
+            if (!posKey) return;
+            patchTheme(t => {
+              const dn = resolveDesign(t.design);
+              if (selShape) return { ...t, design: { ...dn, shapes: (dn.shapes || []).map((sh: any) => sh.id === selShape.id ? { ...sh, ...patch } : sh) } };
+              if (selImage) return { ...t, design: { ...dn, images: (dn.images || []).map((im: any) => im.id === selImage.id ? { ...im, ...patch } : im) } };
+              return { ...t, design: { ...dn, elementStyles: { ...(dn.elementStyles || {}), [posKey]: { ...(dn.elementStyles?.[posKey] || {}), ...patch } } } };
+            });
+          };
+          if (!selKey) return null;
+          return (
+            <div className="rounded-xl border border-dark-border bg-dark-bg p-3 space-y-3">
+              <p className="text-[0.68rem] font-bold text-dark-text2"><i className="fas fa-move mr-1"></i>POSITION &amp; BOX — {selKey}</p>
+              <div>
+                <label className="text-[0.65rem] text-dark-text2 block mb-1">Move X: {selPos.x}px <span className="text-dark-text3">(or drag the element on canvas)</span></label>
+                <input type="range" min={isAbs ? 0 : -300} max={isAbs ? 1050 : 300} value={selPos.x} onChange={e => applyPos(Number(e.target.value), selPos.y)} className="w-full accent-qsis" />
+              </div>
+              <div>
+                <label className="text-[0.65rem] text-dark-text2 block mb-1">Move Y: {selPos.y}px</label>
+                <input type="range" min={isAbs ? 0 : -300} max={isAbs ? 720 : 300} value={selPos.y} onChange={e => applyPos(selPos.x, Number(e.target.value))} className="w-full accent-qsis" />
+              </div>
+              {!selImage && (
+                <>
+                  <div>
+                    <label className="text-[0.65rem] text-dark-text2 block mb-1">Border width: {selShape ? (selShape.borderWidth || 0) : (elSt.borderWidth || 0)}px</label>
+                    <input type="range" min={0} max={12} value={selShape ? (selShape.borderWidth || 0) : (elSt.borderWidth || 0)}
+                      onChange={e => applyElSt({ borderWidth: Number(e.target.value) })} className="w-full accent-qsis" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[0.65rem] text-dark-text2">Border color</label>
+                    <input type="color" value={selShape ? (selShape.borderColor || '#111827') : (elSt.borderColor || '#111827')}
+                      onChange={e => applyElSt({ borderColor: e.target.value })} className="w-10 h-8 rounded cursor-pointer border border-dark-border bg-transparent" />
+                  </div>
+                  <div>
+                    <label className="text-[0.65rem] text-dark-text2 block mb-1">Corner radius: {selShape ? (selShape.borderRadius ?? 8) : selImage ? (selImage.borderRadius ?? 8) : (elSt.borderRadius || 0)}px</label>
+                    <input type="range" min={0} max={60} value={selShape ? (selShape.borderRadius ?? 8) : selImage ? (selImage.borderRadius ?? 8) : (elSt.borderRadius || 0)}
+                      onChange={e => applyElSt({ borderRadius: Number(e.target.value) })} className="w-full accent-qsis" />
+                  </div>
+                </>
+              )}
+              {selImage && (
+                <div>
+                  <label className="text-[0.65rem] text-dark-text2 block mb-1">Corner radius: {selImage.borderRadius ?? 8}px</label>
+                  <input type="range" min={0} max={60} value={selImage.borderRadius ?? 8}
+                    onChange={e => applyElSt({ borderRadius: Number(e.target.value) })} className="w-full accent-qsis" />
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[0.65rem] text-dark-text2">Background</label>
+                <span className="flex items-center gap-1.5">
+                  <input type="color" value={selShape ? (selShape.fill || '#059669') : (elSt.background && elSt.background.startsWith('#') ? elSt.background : '#ffffff')}
+                    onChange={e => applyElSt(selShape ? { fill: e.target.value } : { background: e.target.value })} className="w-10 h-8 rounded cursor-pointer border border-dark-border bg-transparent" />
+                  {!selShape && <button type="button" onClick={() => applyElSt({ background: '' })} className="text-[0.65rem] text-dark-text3 hover:text-dark-text bg-transparent border-none cursor-pointer">Clear</button>}
+                </span>
+              </div>
+              {selShape && (
+                <>
+                  <div>
+                    <label className="text-[0.65rem] text-dark-text2 block mb-1">Shape width: {selShape.w}px</label>
+                    <input type="range" min={10} max={1000} value={selShape.w} onChange={e => applyElSt({ w: Number(e.target.value) })} className="w-full accent-qsis" />
+                  </div>
+                  <div>
+                    <label className="text-[0.65rem] text-dark-text2 block mb-1">Shape height: {selShape.h}px</label>
+                    <input type="range" min={3} max={700} value={selShape.h} onChange={e => applyElSt({ h: Number(e.target.value) })} className="w-full accent-qsis" />
+                  </div>
+                  <button type="button" onClick={() => patchTheme(t => { const dn = resolveDesign(t.design); return { ...t, design: { ...dn, shapes: (dn.shapes || []).filter((sh: any) => sh.id !== selShape.id) } }; })}
+                    className="px-3 py-1.5 rounded-lg bg-red-500/15 text-red-400 text-[0.7rem] font-semibold hover:bg-red-500/25 transition cursor-pointer border-none">
+                    <i className="fas fa-trash mr-1"></i>Delete shape
+                  </button>
+                </>
+              )}
+              {selImage && (
+                <>
+                  <div>
+                    <label className="text-[0.65rem] text-dark-text2 block mb-1">Image width: {selImage.w}px</label>
+                    <input type="range" min={40} max={900} value={selImage.w} onChange={e => applyElSt({ w: Number(e.target.value) })} className="w-full accent-qsis" />
+                  </div>
+                  <button type="button" onClick={() => patchTheme(t => { const dn = resolveDesign(t.design); return { ...t, design: { ...dn, images: (dn.images || []).filter((im: any) => im.id !== selImage.id) } }; })}
+                    className="px-3 py-1.5 rounded-lg bg-red-500/15 text-red-400 text-[0.7rem] font-semibold hover:bg-red-500/25 transition cursor-pointer border-none">
+                    <i className="fas fa-trash mr-1"></i>Delete image
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        })()}
+
+        <div className="rounded-xl border border-dark-border bg-dark-bg p-3 space-y-2.5">
+          <p className="text-[0.68rem] font-bold text-dark-text2"><i className="fas fa-shapes mr-1"></i>ADD SHAPE / IMAGE</p>
+          <div className="flex flex-wrap gap-1.5">
+            {(['rect', 'circle', 'line', 'diamond'] as const).map(kind => (
+              <button key={kind} type="button"
+                onClick={() => patchTheme(t => {
+                  const dn = resolveDesign(t.design);
+                  const id = 'sh' + Math.random().toString(36).slice(2, 8);
+                  return { ...t, design: { ...dn, shapes: [...(dn.shapes || []), { id, kind, x: 460, y: 340, w: kind === 'line' ? 320 : 180, h: kind === 'line' ? 4 : kind === 'circle' ? 140 : 120, fill: '#059669', borderWidth: 0, borderColor: '#111827', borderRadius: 8 }] } };
+                })}
+                className="px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer border-none capitalize">
+                <i className={`fas ${kind === 'circle' ? 'fa-circle' : kind === 'line' ? 'fa-minus' : kind === 'diamond' ? 'fa-diamond' : 'fa-square'} mr-1`}></i>{kind === 'rect' ? 'Rectangle' : kind}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.72rem] font-semibold hover:text-qsis transition cursor-pointer w-fit">
+            <i className="fas fa-image"></i>Add image
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
+              onChange={async e => {
+                const file = e.target.files?.[0];
+                e.currentTarget.value = '';
+                if (!file) return;
+                try {
+                  const src = await downscaleImage(file, 900, 900);
+                  patchTheme(t => {
+                    const dn = resolveDesign(t.design);
+                    const id = 'im' + Math.random().toString(36).slice(2, 8);
+                    return { ...t, design: { ...dn, images: [...(dn.images || []), { id, src, x: 420, y: 280, w: 260, borderRadius: 8 }] } };
+                  });
+                } catch { alert('Could not read that image'); }
+              }} />
+          </label>
+          <p className="text-[0.62rem] text-dark-text3">Drag any element, shape or image on the canvas to move it. Double-click text to type. Shapes/images sit behind the text as decoration.</p>
         </div>
 
         <div className="rounded-xl border border-dark-border bg-dark-bg p-3 space-y-2.5">

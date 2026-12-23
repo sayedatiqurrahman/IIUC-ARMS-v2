@@ -628,14 +628,34 @@ model CertificateForm {
   quizShowResult Boolean @default(true)
   issuanceMode String  @default("approval") // approval (admin must accept) | auto (issue instantly on submit)
   requireLogin Boolean  @default(false)     // must be signed in to fill/submit this form
+  themeColor  String?                      // custom accent hex (overrides preset theme color)
+  themeMode   String   @default("light")   // light | dark (public form appearance)
   fields      String                  // JSON: [{key,label,bnLabel?,type,required,options?,placeholder?,mapTo?,correctAnswer?,points?}]
   createdBy   String
+  members     CertificateFormMember[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@index([kind, clubSlug])
   @@index([kind, orgSlug])
   @@index([createdBy])
+}
+
+// Per-form team: maker is owner; admins/moderators added by email can log in
+// and manage this specific form (responses, fields, settings).
+model CertificateFormMember {
+  id        String   @id @default(cuid())
+  formId    String
+  email     String
+  role      String   @default("moderator") // admin | moderator
+  invitedBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  form      CertificateForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@unique([formId, email])
+  @@index([email])
 }
 
 // Gmail accounts connected via Google OAuth for sending mail through the Gmail

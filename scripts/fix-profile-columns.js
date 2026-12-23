@@ -401,6 +401,8 @@ async function main() {
   await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "issuanceMode" TEXT NOT NULL DEFAULT 'approval'`, 'CertificateForm.issuanceMode col');
   await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "requireLogin" INTEGER NOT NULL DEFAULT 0`, 'CertificateForm.requireLogin col');
   await safeExec(`ALTER TABLE "CertificateFormRequest" ADD COLUMN "submittedBy" TEXT`, 'CertificateFormRequest.submittedBy col');
+  await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "themeColor" TEXT`, 'CertificateForm.themeColor col');
+  await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "themeMode" TEXT NOT NULL DEFAULT 'light'`, 'CertificateForm.themeMode col');
 
   // ── CertificateForm table (admin-built Google-Form-style certificate forms) ──
   await safeExec(`CREATE TABLE IF NOT EXISTS "CertificateForm" (
@@ -415,6 +417,7 @@ async function main() {
     "quizShowResult" INTEGER NOT NULL DEFAULT 1,
     "issuanceMode" TEXT NOT NULL DEFAULT 'approval',
     "requireLogin" INTEGER NOT NULL DEFAULT 0,
+    "themeColor" TEXT, "themeMode" TEXT NOT NULL DEFAULT 'light',
     "fields" TEXT NOT NULL, "createdBy" TEXT NOT NULL,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -422,6 +425,17 @@ async function main() {
   await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateForm_kind_clubSlug_idx" ON "CertificateForm"("kind", "clubSlug")`, 'CertificateForm club idx');
   await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateForm_kind_orgSlug_idx" ON "CertificateForm"("kind", "orgSlug")`, 'CertificateForm org idx');
   await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateForm_createdBy_idx" ON "CertificateForm"("createdBy")`, 'CertificateForm createdBy idx');
+
+  // ── CertificateFormMember table (per-form admins/moderators by email) ──
+  await safeExec(`CREATE TABLE IF NOT EXISTS "CertificateFormMember" (
+    "id" TEXT NOT NULL PRIMARY KEY, "formId" TEXT NOT NULL, "email" TEXT NOT NULL,
+    "role" TEXT NOT NULL DEFAULT 'moderator', "invitedBy" TEXT NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "CertificateFormMember_formId_fkey" FOREIGN KEY ("formId") REFERENCES "CertificateForm"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`, 'CertificateFormMember table');
+  await safeExec(`CREATE UNIQUE INDEX IF NOT EXISTS "CertificateFormMember_formId_email_key" ON "CertificateFormMember"("formId", "email")`, 'CertificateFormMember unique');
+  await safeExec(`CREATE INDEX IF NOT EXISTS "CertificateFormMember_email_idx" ON "CertificateFormMember"("email")`, 'CertificateFormMember email idx');
 
   // ── StudioOrgMember table (org admins/moderators by email) ──
   await safeExec(`CREATE TABLE IF NOT EXISTS "StudioOrgMember" (

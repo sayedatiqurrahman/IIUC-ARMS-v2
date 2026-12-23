@@ -73,7 +73,7 @@ export default function CertFormRequestsPanel({ slug }: { slug: string }) {
     <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-4 mb-4">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-[220px] flex-1">
-          <p className="text-sm font-semibold text-dark-text"><i className="fas fa-wpforms text-qsis mr-1"></i>Certificate Form Submissions</p>
+          <p className="text-sm font-semibold text-dark-text"><i className="fas fa-rectangle-list text-qsis mr-1"></i>Certificate Form Submissions</p>
           <p className="text-xs text-dark-text2 mt-1">
             Submissions from your event forms (built below) wait here as pending — accept to issue the certificate (it lands in the Issued list), reject to decline.
           </p>

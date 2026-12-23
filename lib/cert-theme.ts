@@ -102,8 +102,17 @@ export interface CertLogoPositions {
 
 export type CertCategory = 'membership' | 'event' | 'other' | 'custom';
 
+export interface VisualPosition { x: number; y: number }
+export interface VisualElementStyle { borderWidth?: number; borderColor?: string; borderRadius?: number; background?: string }
+export interface VisualShape { id: string; kind: 'rect' | 'circle' | 'line' | 'diamond'; x: number; y: number; w: number; h: number; fill: string; borderWidth?: number; borderColor?: string; borderRadius?: number }
+export interface VisualImage { id: string; src: string; x: number; y: number; w: number; borderRadius?: number }
+
 export interface CertDesignConfig {
   text?: CertTextConfig;
+  positions?: Record<string, VisualPosition>;
+  elementStyles?: Record<string, VisualElementStyle>;
+  shapes?: VisualShape[];
+  images?: VisualImage[];
   fonts?: CertFontConfig;
   bismillah?: CertBismillahConfig;
   signatureLine?: CertSignatureLineConfig;
@@ -163,6 +172,10 @@ export const DESIGN_DEFAULTS: Required<CertDesignConfig> = {
   qr: { enabled: true },
   logo: { width: 20, height: 14, opacity: 1 },
   logoPositions: { left: 'iiuc', right: 'club' },
+  positions: {},
+  elementStyles: {},
+  shapes: [],
+  images: [],
 };
 
 // Merge a partially-specified design config onto defaults (deep-ish merge per group).
@@ -176,6 +189,10 @@ export function resolveDesign(design?: CertDesignConfig): Required<CertDesignCon
     qr: { ...DESIGN_DEFAULTS.qr, ...(d.qr || {}) },
     logo: { ...DESIGN_DEFAULTS.logo, ...(d.logo || {}) },
     logoPositions: { ...DESIGN_DEFAULTS.logoPositions, ...(d.logoPositions || {}) },
+    positions: d.positions || {},
+    elementStyles: d.elementStyles || {},
+    shapes: Array.isArray(d.shapes) ? d.shapes : [],
+    images: Array.isArray(d.images) ? d.images : [],
   };
 }
 

@@ -155,9 +155,18 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cer
         getTemplate(prisma, studioCert.templateId),
         getIssuer(prisma, studioCert.issuedBy),
       ]);
+      // Live per-event theme: edits in the event's design apply to already-issued certs.
+      let studioTheme: any = null;
+      try {
+        if (studioCert.eventId) {
+          const ev = await prisma.studioCertEvent.findUnique({ where: { id: studioCert.eventId }, select: { theme: true } });
+          if (ev?.theme) studioTheme = JSON.parse(ev.theme);
+        }
+      } catch {}
       return NextResponse.json({
         valid: true,
         source: 'studio',
+        theme: studioTheme,
         template: studioTemplate,
         certificate: {
           certificateId: studioCert.certificateId,

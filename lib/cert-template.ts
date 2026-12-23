@@ -800,21 +800,43 @@ export function buildVisualTemplate(theme: VisualTemplateTheme & { name?: string
   // Every placeholder (club/studio + contributor) is wired into the blank
   // visual layout; value-less tokens render empty and hide themselves.
   const tOr = (v: string | undefined, fb: string) => (v !== undefined ? v : fb);
+  const num = (v: any, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+  // Per-element position offset + border/background from the visual editor.
+  const vs = (key: string): string => {
+    const pos = (d.positions || {})[key];
+    const es = (d.elementStyles || {})[key];
+    const parts: string[] = [];
+    if (pos) parts.push(`transform:translate(${num(pos.x)}px,${num(pos.y)}px)`);
+    if (es?.borderWidth) parts.push(`border:${num(es.borderWidth)}px solid ${es.borderColor || '#111827'}`);
+    if (es?.borderRadius) parts.push(`border-radius:${num(es.borderRadius)}px`);
+    if (es?.background) parts.push(`background:${es.background}`);
+    return parts.length ? ` style="${parts.join(';')}"` : '';
+  };
+  const shapesHtml = (Array.isArray(d.shapes) ? d.shapes : []).map((sh: any) => {
+    const radius = sh.kind === 'circle' ? '50%' : sh.kind === 'diamond' ? '0' : `${num(sh.borderRadius, 8)}px`;
+    const clip = sh.kind === 'diamond' ? 'clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);' : '';
+    const border = sh.borderWidth ? `border:${num(sh.borderWidth)}px solid ${sh.borderColor || '#111827'};` : '';
+    return `<div class="vcert-shape" data-shape="${esc(String(sh.id))}" style="position:absolute;left:${num(sh.x)}px;top:${num(sh.y)}px;width:${num(sh.w, 100)}px;height:${num(sh.h, 60)}px;background:${sh.fill || '#059669'};${border}border-radius:${radius};${clip}"></div>`;
+  }).join('');
+  const imagesHtml = (Array.isArray(d.images) ? d.images : []).map((im: any) =>
+    `<img class="vcert-added-img" data-image="${esc(String(im.id))}" src="${esc(String(im.src || ''))}" alt="" style="position:absolute;left:${num(im.x)}px;top:${num(im.y)}px;width:${num(im.w, 200)}px;height:auto;border-radius:${num(im.borderRadius, 8)}px;object-fit:contain;" />`
+  ).join('');
   const html = `
 ${marker}
 <div class="vcert">
-  <div class="vcert-logos" data-token="organizationLogosHtml">{{organizationLogosHtml}}</div>
-  <div class="vcert-org" data-token="organization">{{organization}}</div>
-  <div class="vcert-bismillah" data-vfield="bismillahText" data-placeholder="Click to add bismillah line">${esc(text.bismillahText || '')}</div>
-  <h1 class="vcert-title" data-vfield="mainTitle" data-placeholder="Click to add title">${esc(tOr(text.mainTitle, 'CERTIFICATE'))}</h1>
-  <div class="vcert-subtitle" data-vfield="subtitle" data-placeholder="Click to add subtitle">${esc(tOr(text.subtitle, 'OF ACHIEVEMENT'))}</div>
+  ${shapesHtml}${imagesHtml}
+  <div class="vcert-logos" data-token="organizationLogosHtml"${vs('organizationLogosHtml')}>{{organizationLogosHtml}}</div>
+  <div class="vcert-org" data-token="organization"${vs('organization')}>{{organization}}</div>
+  <div class="vcert-bismillah" data-vfield="bismillahText" data-placeholder="Click to add bismillah line"${vs('bismillahText')}>${esc(text.bismillahText || '')}</div>
+  <h1 class="vcert-title" data-vfield="mainTitle" data-placeholder="Click to add title"${vs('mainTitle')}>${esc(tOr(text.mainTitle, 'CERTIFICATE'))}</h1>
+  <div class="vcert-subtitle" data-vfield="subtitle" data-placeholder="Click to add subtitle"${vs('subtitle')}>${esc(tOr(text.subtitle, 'OF ACHIEVEMENT'))}</div>
   <div class="vcert-rule"></div>
-  <p class="vcert-intro" data-vfield="intro" data-placeholder="Click to add intro line">${esc(tOr(text.intro, 'Proudly presented to'))}</p>
-  <div class="vcert-name" data-token="memberName">{{memberName}}</div>
-  <p class="vcert-meta" data-token="universityId/department/session"><span class="vtok" data-label="">{{universityId}}</span> &middot; <span class="vtok" data-label="">{{department}}</span><span class="vtok" data-label=" · ">{{session}}</span></p>
-  <p class="vcert-event" data-token="eventName/post"><span class="vtok" data-label="">{{eventName}}</span><span class="vtok" data-label=" — ">{{post}}</span><span class="vtok" data-label=" — ">{{role}}</span></p>
-  <p class="vcert-service" data-token="servicePeriod"><span class="vtok" data-label="Service period: ">{{servicePeriod}}</span></p>
-  <div class="vcert-contrib" data-token="contributorStats">
+  <p class="vcert-intro" data-vfield="intro" data-placeholder="Click to add intro line"${vs('intro')}>${esc(tOr(text.intro, 'Proudly presented to'))}</p>
+  <div class="vcert-name" data-token="memberName"${vs('memberName')}>{{memberName}}</div>
+  <p class="vcert-meta" data-token="recipientMeta"${vs('recipientMeta')}><span class="vtok" data-label="">{{universityId}}</span> &middot; <span class="vtok" data-label="">{{department}}</span><span class="vtok" data-label=" · ">{{session}}</span></p>
+  <p class="vcert-event" data-token="eventLine"${vs('eventLine')}><span class="vtok" data-label="">{{eventName}}</span><span class="vtok" data-label=" — ">{{post}}</span><span class="vtok" data-label=" — ">{{role}}</span></p>
+  <p class="vcert-service" data-token="servicePeriod"${vs('servicePeriod')}><span class="vtok" data-label="Service period: ">{{servicePeriod}}</span></p>
+  <div class="vcert-contrib" data-token="contributorStats"${vs('contributorStats')}>
     <img class="vcert-avatar" src="{{avatarUrl}}" alt="" />
     <span class="vstat"><span class="vtok" data-label="GitHub: ">{{githubLogin}}</span></span>
     <a class="vcert-ghlink" href="{{githubUrl}}">GitHub profile</a>
@@ -830,19 +852,19 @@ ${marker}
     <span class="vstat"><span class="vtok" data-label="Latest: ">{{lastContribution}}</span></span>
     <div class="vcert-contrib-details">{{contributionDetails}}</div>
   </div>
-  <p class="vcert-appreciation" data-vfield="appreciation" data-placeholder="Click to add appreciation / description paragraph">${esc(text.appreciation || '')}</p>
+  <p class="vcert-appreciation" data-vfield="appreciation" data-placeholder="Click to add appreciation / description paragraph"${vs('appreciation')}>${esc(text.appreciation || '')}</p>
   <div class="vcert-rule"></div>
-  <p class="vcert-closing" data-vfield="closing" data-placeholder="Click to add closing line">${esc(text.closing || '')}</p>
+  <p class="vcert-closing" data-vfield="closing" data-placeholder="Click to add closing line"${vs('closing')}>${esc(text.closing || '')}</p>
   <div class="vcert-foot">
-    <div class="vcert-sigs" data-token="signatoriesHtml">{{signatoriesHtml}}</div>
-    <div class="vcert-qr" data-token="qrCode">{{qrCode}}<span data-vfield="scanLabel" data-placeholder="QR caption">${esc(tOr(text.scanLabel, 'Scan to verify'))}</span></div>
+    <div class="vcert-sigs" data-token="signatoriesHtml"${vs('signatoriesHtml')}>{{signatoriesHtml}}</div>
+    <div class="vcert-qr" data-token="qrCode"${vs('qrCode')}>{{qrCode}}<span data-vfield="scanLabel" data-placeholder="QR caption">${esc(tOr(text.scanLabel, 'Scan to verify'))}</span></div>
   </div>
-  <div class="vcert-founder" data-token="founder/issuedBy"><span class="vtok" data-label="">{{founderName}}</span><span class="vtok" data-label=" · ">{{founderTitle}}</span><span class="vtok" data-label=" · Issued by ">{{issuedBy}}</span></div>
-  <div class="vcert-id"><span data-vfield="certIdLabel" data-placeholder="ID label">${esc(tOr(text.certIdLabel, 'Certificate ID:'))}</span> <span data-token="certificateId">{{certificateId}}</span> &middot; <span data-vfield="issuedLabel" data-placeholder="Issued label">${esc(tOr(text.issuedLabel, 'Issued'))}</span> <span data-token="issuedAt">{{issuedAtLong}}</span> &middot; <span data-vfield="verifiedLabel" data-placeholder="Verification line">${esc(tOr(text.verifiedLabel, 'Verified at arms.iiuc.net'))}</span> &middot; <span data-token="siteUrl">{{siteUrl}}</span></div>
+  <div class="vcert-founder" data-token="founderLine"${vs('founderLine')}><span class="vtok" data-label="">{{founderName}}</span><span class="vtok" data-label=" · ">{{founderTitle}}</span><span class="vtok" data-label=" · Issued by ">{{issuedBy}}</span></div>
+  <div class="vcert-id"${vs('idLine')}><span data-vfield="certIdLabel" data-placeholder="ID label">${esc(tOr(text.certIdLabel, 'Certificate ID:'))}</span> <span data-token="certificateId">{{certificateId}}</span> &middot; <span data-vfield="issuedLabel" data-placeholder="Issued label">${esc(tOr(text.issuedLabel, 'Issued'))}</span> <span data-token="issuedAt">{{issuedAtLong}}</span> &middot; <span data-vfield="verifiedLabel" data-placeholder="Verification line">${esc(tOr(text.verifiedLabel, 'Verified at arms.iiuc.net'))}</span> &middot; <span data-token="siteUrl">{{siteUrl}}</span></div>
 </div>`;
 
   const css = `
-.vcert { width: 1123px; min-height: 794px; box-sizing: border-box; background: ${bg}; color: ${fg}; border: 3px solid ${primary}; outline: 1px solid ${secondary}; outline-offset: 6px; margin: 6px; padding: 44px 64px 28px; text-align: center; font-family: Inter, Arial, sans-serif; display: flex; flex-direction: column; align-items: center; }
+.vcert { position: relative; width: 1123px; min-height: 794px; box-sizing: border-box; background: ${bg}; color: ${fg}; border: 3px solid ${primary}; outline: 1px solid ${secondary}; outline-offset: 6px; margin: 6px; padding: 44px 64px 28px; text-align: center; font-family: Inter, Arial, sans-serif; display: flex; flex-direction: column; align-items: center; }
 .vcert-logos { display: flex; justify-content: center; }
 .vcert-org { margin-top: 10px; font-size: 15px; font-weight: 800; letter-spacing: 2.5px; text-transform: uppercase; color: ${primary}; white-space: nowrap; }
 .vcert-bismillah { margin-top: 14px; font-size: 14px; color: ${muted}; white-space: nowrap; }

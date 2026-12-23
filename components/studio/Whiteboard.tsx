@@ -17,6 +17,9 @@ export default function Whiteboard({ draftId }: WhiteboardProps) {
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('Untitled');
   const sceneRef = useRef('');
+  const elemsRef = useRef<readonly ExcalidrawElement[]>([]);
+  const appStateRef = useRef<any>(null);
+  const filesRef = useRef<BinaryFiles>({} as BinaryFiles);
   const titleRef = useRef('Untitled');
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirtyRef = useRef(false);
@@ -55,6 +58,16 @@ export default function Whiteboard({ draftId }: WhiteboardProps) {
     return { appState: { showWelcomeScreen: false } };
   }, [loading]);
 
+  const serializeNow = useCallback((): string => {
+    try {
+      const json = serializeAsJSON(elemsRef.current, appStateRef.current || {}, filesRef.current, 'local');
+      sceneRef.current = json;
+      return json;
+    } catch {
+      return sceneRef.current;
+    }
+  }, []);
+
   const persist = useCallback(
     (scene: string) => {
       dirtyRef.current = false;
@@ -70,29 +83,29 @@ export default function Whiteboard({ draftId }: WhiteboardProps) {
       titleRef.current = value;
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(() => {
-        if (sceneRef.current) {
+        if (elemsRef.current.length > 0 || sceneRef.current) {
           dirtyRef.current = false;
-          void saveDraft(draftId, titleRef.current, sceneRef.current);
+          void saveDraft(draftId, titleRef.current, serializeNow());
         }
       }, 400);
     },
     [draftId]
   );
 
-  // Debounced autosave so every stroke is persisted to the device.
+  // Debounced autosave. onChange fires on EVERY animation frame while
+  // drawing, so we only keep references here (cheap) and serialize the whole
+  // scene once, when the debounce settles — serializing per frame made the
+  // canvas stutter badly on low-end devices.
   const handleChange = useCallback(
     (elements: readonly ExcalidrawElement[], appState: any, files: BinaryFiles) => {
-      try {
-        const json = serializeAsJSON(elements, appState, files, 'local');
-        sceneRef.current = json;
-        dirtyRef.current = true;
-        if (saveTimer.current) clearTimeout(saveTimer.current);
-        saveTimer.current = setTimeout(() => persist(json), 700);
-      } catch {
-        // ignore
-      }
+      elemsRef.current = elements;
+      appStateRef.current = appState;
+      filesRef.current = files;
+      dirtyRef.current = true;
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(() => persist(serializeNow()), 700);
     },
-    [persist]
+    [persist, serializeNow]
   );
 
   // Rebrand the embedded editor: rewrite Excalidraw labels shown in menus /
@@ -115,23 +128,33 @@ export default function Whiteboard({ draftId }: WhiteboardProps) {
         let next = text;
         for (const [re, to] of REWRITES) next = next.replace(re, to);
         if (next !== text) node.textContent = next;
-      } else if (
-        node.nodeType === Node.ELEMENT_NODE &&
-        (node as Element).tagName !== 'SCRIPT' &&
-        (node as Element).tagName !== 'STYLE'
-      ) {
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        const tag = (node as Element).tagName;
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'CANVAS' || tag === 'SVG') return;
         (node as Element).childNodes.forEach(walk);
       }
     };
     walk(root);
+    // Coalesce bursts of mutations (Excalidraw re-renders constantly while
+    // drawing) into one walk per animation frame instead of walking the
+    // whole subtree on every mutation — that was a major source of jank.
+    const pending = new Set<Node>();
+    let raf = 0;
     const mo = new MutationObserver((muts) => {
       for (const mu of muts) {
-        mu.addedNodes.forEach(walk);
-        if (mu.type === 'characterData' && mu.target) walk(mu.target);
+        mu.addedNodes.forEach(n => pending.add(n));
+        if (mu.type === 'characterData' && mu.target) pending.add(mu.target);
+      }
+      if (!raf) {
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          pending.forEach(walk);
+          pending.clear();
+        });
       }
     });
     mo.observe(root, { childList: true, subtree: true, characterData: true });
-    return () => mo.disconnect();
+    return () => { mo.disconnect(); if (raf) cancelAnimationFrame(raf); };
   }, [loading]);
 
   // Bangla (Hind Siliguri) + Arabic (Aref Ruqaa) rendering in the default
@@ -158,9 +181,9 @@ export default function Whiteboard({ draftId }: WhiteboardProps) {
   // Flush any pending stroke when leaving the board (Back / tab close).
   useEffect(() => {
     const flush = () => {
-      if (dirtyRef.current && sceneRef.current) {
+      if (dirtyRef.current && (elemsRef.current.length > 0 || sceneRef.current)) {
         dirtyRef.current = false;
-        void saveDraft(draftId, titleRef.current, sceneRef.current);
+        void saveDraft(draftId, titleRef.current, serializeNow());
       }
     };
     window.addEventListener('beforeunload', flush);
@@ -208,9 +231,13 @@ export default function Whiteboard({ draftId }: WhiteboardProps) {
 
       <div ref={editorRef} className="relative min-h-0 flex-1 overflow-hidden bg-black">
         {loading && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black text-dark-text2">
-            <div className="mb-3 h-8 w-8 animate-spin rounded-full border-2 border-qsis border-t-transparent"></div>
-            <p className="text-sm">Loading board…</p>
+          <div className="absolute inset-0 z-10 bg-black" aria-busy="true">
+            <div className="animate-pulse h-full w-full p-6 space-y-4">
+              <div className="h-10 w-64 rounded-xl bg-neutral-800" />
+              <div className="h-64 rounded-2xl bg-neutral-900" />
+              <div className="h-4 w-48 rounded bg-neutral-800" />
+            </div>
+            <p className="absolute bottom-6 left-1/2 -translate-x-1/2 text-sm text-dark-text2">Loading board…</p>
           </div>
         )}
         <Excalidraw

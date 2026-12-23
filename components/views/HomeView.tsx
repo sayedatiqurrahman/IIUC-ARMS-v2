@@ -9,7 +9,7 @@ import { useAppStore } from '@/lib/store';
 import { getMimeFromExt, extractYear, showToast } from '@/lib/utils';
 import type { CreateCourseResult } from '@/components/upload';
 import PageHeader from '@/components/browse/PageHeader';
-import LatestNotices from '@/components/notices/LatestNotices';
+const LatestNotices = dynamic(() => import('@/components/notices/LatestNotices'), { ssr: false });
 import BrowseHeader from '@/components/browse/BrowseHeader';
 import PageLoader from '@/components/PageLoader';
 import HomeSeoHero from '@/components/views/HomeSeoHero';

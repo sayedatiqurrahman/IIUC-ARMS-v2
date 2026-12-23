@@ -143,6 +143,8 @@ interface PublicForm {
   kind: string;
   formType?: string;
   theme?: string;
+  themeColor?: string | null;
+  themeMode?: string;
   language?: string;
   submitButtonText?: string | null;
   passPercent?: number | null;
@@ -155,6 +157,16 @@ interface PublicForm {
   eventName?: string | null;
   publisher?: { name: string; logoUrl: string | null };
   fields: CertFormField[];
+}
+
+function renderRichText(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*)/g).filter(Boolean);
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**')) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith('__') && part.endsWith('__')) return <u key={i}>{part.slice(2, -2)}</u>;
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) return <em key={i}>{part.slice(1, -1)}</em>;
+    return <span key={i}>{part}</span>;
+  });
 }
 
 export default function DynamicCertForm({ slug }: Props) {
@@ -196,8 +208,9 @@ export default function DynamicCertForm({ slug }: Props) {
       .finally(() => setLoading(false));
   }, [slug]);
 
-  const theme = certFormTheme(form?.theme);
-  const isDark = form?.theme === 'dark';
+  const baseTheme = certFormTheme(form?.theme);
+  const theme = form?.themeColor ? { ...baseTheme, accent: form.themeColor, soft: form.themeColor + '22' } : baseTheme;
+  const isDark = form?.themeMode === 'dark' || (!form?.themeMode && form?.theme === 'dark');
   const P = isDark ? DARK : LIGHT;
   const t = T[lang];
   const isQuiz = form?.formType === 'quiz';
@@ -337,7 +350,7 @@ export default function DynamicCertForm({ slug }: Props) {
               </div>
             </div>
             <h1 style={{ fontSize: 30, fontWeight: 400, color: P.text, margin: '18px 0 6px', lineHeight: 1.25 }}>{form.title}</h1>
-            {form.description && <p style={{ fontSize: 14, color: P.muted, margin: '0 0 6px', whiteSpace: 'pre-wrap' }}>{form.description}</p>}
+            {form.description && <p style={{ fontSize: 14, color: P.muted, margin: '0 0 6px', whiteSpace: 'pre-wrap' }}>{renderRichText(form.description)}</p>}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
               {form.eventName && (
                 <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 12px', borderRadius: 999, color: theme.accent, background: theme.soft }}>

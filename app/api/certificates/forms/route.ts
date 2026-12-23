@@ -162,6 +162,8 @@ export async function POST(req: NextRequest) {
         quizShowResult: body?.quizShowResult !== undefined ? !!body.quizShowResult : true,
         issuanceMode: body?.issuanceMode === 'auto' ? 'auto' : 'approval',
         requireLogin: !!body?.requireLogin,
+        themeColor: typeof body?.themeColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.themeColor) ? body.themeColor : null,
+        themeMode: body?.themeMode === 'dark' ? 'dark' : 'light',
         fields: JSON.stringify(fields),
         createdBy: email,
       },
