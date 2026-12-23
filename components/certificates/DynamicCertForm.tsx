@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
+const LoginModal = dynamic(() => import('@/components/LoginModal'), { ssr: false });
 import type { CertFormField } from '@/lib/cert-form';
 import { certFormTheme, fieldLabel } from '@/lib/cert-form';
 import { FACULTIES } from '@/lib/departments';
@@ -146,6 +148,8 @@ interface PublicForm {
   passPercent?: number | null;
   quizShowResult?: boolean;
   issuanceMode?: string;
+  requireLogin?: boolean;
+  viewer?: { email: string; name: string | null; image: string | null } | null;
   enabled: boolean;
   closedReason?: 'disabled' | 'max' | 'time' | null;
   eventName?: string | null;
@@ -163,6 +167,8 @@ export default function DynamicCertForm({ slug }: Props) {
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState('');
   const [lang, setLang] = useState<'en' | 'bn'>('en');
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [dupWarning, setDupWarning] = useState(false);
 
   useEffect(() => {
     if (!document.querySelector('link[data-hind-siliguri]')) {
@@ -213,7 +219,12 @@ export default function DynamicCertForm({ slug }: Props) {
         body: JSON.stringify({ values }),
       });
       const data = await res.json();
-      if (res.ok && data.success) {
+      if (res.status === 409 || data.error === 'duplicate') {
+        setDupWarning(true);
+      } else if (res.status === 401 || data.error === 'login_required') {
+        setLoginOpen(true);
+        setError(lang === 'bn' ? 'এই ফর্মটি পূরণ করতে লগইন আবশ্যক।' : 'Login required to fill this form.');
+      } else if (res.ok && data.success) {
         setResult(data);
         setDone(true);
       } else {
@@ -297,6 +308,20 @@ export default function DynamicCertForm({ slug }: Props) {
                   <p style={{ margin: '1px 0 0', fontSize: 16, fontWeight: 700, color: P.text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{form.publisher?.name || 'IIUC-ARMS'}</p>
                 </div>
               </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {form.viewer ? (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 12px 4px 4px', borderRadius: 999, border: `1px solid ${P.border}`, background: P.card, fontSize: 12, color: P.text, fontWeight: 600 }}>
+                    {form.viewer.image
+                      ? <img src={form.viewer.image} alt="" style={{ width: 26, height: 26, borderRadius: '50%', objectFit: 'cover' }} />
+                      : <span style={{ width: 26, height: 26, borderRadius: '50%', background: theme.accent, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800 }}>{(form.viewer.name || form.viewer.email || '?').trim().charAt(0).toUpperCase()}</span>}
+                    {form.viewer.name || form.viewer.email}
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => setLoginOpen(true)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '6px 14px', borderRadius: 999, border: 'none', background: theme.accent, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                    <i className="fas fa-sign-in-alt"></i>{lang === 'bn' ? 'সাইন ইন' : 'Sign In'}
+                  </button>
+                )}
               {showLangToggle && (
                 <div style={{ display: 'flex', border: `1px solid ${P.border}`, borderRadius: 999, overflow: 'hidden' }}>
                   <button type="button" onClick={() => setLang('en')}
@@ -309,6 +334,7 @@ export default function DynamicCertForm({ slug }: Props) {
                   </button>
                 </div>
               )}
+              </div>
             </div>
             <h1 style={{ fontSize: 30, fontWeight: 400, color: P.text, margin: '18px 0 6px', lineHeight: 1.25 }}>{form.title}</h1>
             {form.description && <p style={{ fontSize: 14, color: P.muted, margin: '0 0 6px', whiteSpace: 'pre-wrap' }}>{form.description}</p>}
@@ -333,11 +359,27 @@ export default function DynamicCertForm({ slug }: Props) {
           </div>
         </div>
 
-        {closedMsg ? (
+        {dupWarning ? (
+          <div style={{ ...cardStyle, textAlign: 'center', padding: '36px 24px', borderColor: '#f9ab00' }}>
+            <i className="fas fa-circle-check" style={{ color: '#188038', fontSize: 40, display: 'block', marginBottom: 12 }}></i>
+            <p style={{ fontSize: 18, fontWeight: 600, color: P.text, margin: '0 0 8px' }}>{lang === 'bn' ? 'আপনি ইতিমধ্যে উত্তর দিয়েছেন' : 'You have already responded'}</p>
+            <p style={{ fontSize: 14, color: P.muted, margin: 0 }}>{lang === 'bn' ? 'একই বিশ্ববিদ্যালয় আইডি / ইমেইল দিয়ে এই ফর্মে আগেই জমা দেওয়া হয়েছে। অনুগ্রহ করে আর জমা দেবেন না। আপনার উত্তর আয়োজকের কাছে আছে।' : 'This form was already submitted with the same university ID / email. Please do not submit again — your response is already recorded with the organizer.'}</p>
+          </div>
+        ) : closedMsg ? (
           <div style={{ ...cardStyle, textAlign: 'center', padding: '36px 24px' }}>
             <i className="fas fa-lock" style={{ color: '#f9ab00', fontSize: 30, display: 'block', marginBottom: 12 }}></i>
             <p style={{ fontSize: 17, fontWeight: 600, color: P.text, margin: '0 0 6px' }}>{t.closedDisabled}</p>
             <p style={{ fontSize: 14, color: P.muted, margin: 0 }}>{closedMsg}</p>
+          </div>
+        ) : form.requireLogin && !form.viewer ? (
+          <div style={{ ...cardStyle, textAlign: 'center', padding: '36px 24px' }}>
+            <i className="fas fa-lock" style={{ color: theme.accent, fontSize: 32, display: 'block', marginBottom: 12 }}></i>
+            <p style={{ fontSize: 18, fontWeight: 600, color: P.text, margin: '0 0 8px' }}>{lang === 'bn' ? 'লগইন আবশ্যক' : 'Login required'}</p>
+            <p style={{ fontSize: 14, color: P.muted, margin: '0 auto 18px', maxWidth: 420 }}>{lang === 'bn' ? 'এই ফর্মটি পূরণ করতে আমাদের সিস্টেমে সাইন ইন করতে হবে। সাইন ইন করার পর ফর্মটি পূরণ করুন।' : 'You must sign in to our system to fill this form. Sign in, then complete the form below.'}</p>
+            <button type="button" onClick={() => setLoginOpen(true)}
+              style={{ padding: '11px 26px', borderRadius: 6, border: 'none', background: theme.accent, color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+              <i className="fas fa-sign-in-alt" style={{ marginRight: 8 }}></i>{lang === 'bn' ? 'সাইন ইন করুন' : 'Sign In'}
+            </button>
           </div>
         ) : done ? (
           <div style={{ ...cardStyle, textAlign: 'center', padding: '36px 24px' }}>
@@ -436,6 +478,17 @@ export default function DynamicCertForm({ slug }: Props) {
           </form>
         )}
       </div>
+      {loginOpen && (
+        <LoginModal
+          isOpen={loginOpen}
+          onClose={() => {
+            setLoginOpen(false);
+            if (typeof document !== 'undefined' && document.cookie.includes('next-auth.session-token')) {
+              window.location.reload();
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -68,6 +68,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
     const data: any = {};
     if (body.formEnabled !== undefined) data.formEnabled = !!body.formEnabled;
     if (body.title?.trim()) data.title = String(body.title).trim();
+    if (body.eventDate !== undefined) data.eventDate = String(body.eventDate || '').trim() || null;
+    if (body.description !== undefined) data.description = String(body.description || '').trim() || null;
+    if (body.theme !== undefined) {
+      if (body.theme === null) {
+        data.theme = null;
+      } else {
+        const raw = String(body.theme);
+        if (raw.length > 80000) return NextResponse.json({ error: 'Theme too large' }, { status: 400 });
+        try { JSON.parse(raw); } catch { return NextResponse.json({ error: 'Theme must be valid JSON' }, { status: 400 }); }
+        data.theme = raw;
+      }
+    }
     const event = await prisma.studioCertEvent.update({
       where: { id: String(body.id), orgId: r.org!.id },
       data,

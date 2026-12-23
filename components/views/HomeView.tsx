@@ -7,14 +7,14 @@ import { DEFAULT_PERMISSIONS } from '@/lib/permission-defaults';
 import { FACULTIES, getDepartmentFolder, getFacultyIdForDepartment } from '@/lib/departments';
 import { useAppStore } from '@/lib/store';
 import { getMimeFromExt, extractYear, showToast } from '@/lib/utils';
-import { CreateCourseResult } from '@/components/upload';
+import type { CreateCourseResult } from '@/components/upload';
 import PageHeader from '@/components/browse/PageHeader';
 import LatestNotices from '@/components/notices/LatestNotices';
 import BrowseHeader from '@/components/browse/BrowseHeader';
 import PageLoader from '@/components/PageLoader';
 import HomeSeoHero from '@/components/views/HomeSeoHero';
 import { refreshTreeUntilVisible } from '@/lib/tree-refresh';
-import { uploadFilesToGitHub, type ClientUploadFile } from '@/lib/gh-upload-client';
+import type { ClientUploadFile } from '@/lib/gh-upload-client';
 import dynamic from 'next/dynamic';
 // Each browse view is loaded on demand — only the view you're actually in is
 // fetched/executed, so switching departments → semesters → courses → files
@@ -329,6 +329,7 @@ export default function BrowsePage() {
             : userEmail
               ? { name: profile.name || userName || userEmail.split('@')[0], email: userEmail }
               : undefined;
+          const { uploadFilesToGitHub } = await import('@/lib/gh-upload-client');
           const result = await uploadFilesToGitHub({
             token: tokenData.token,
             fallbackToken: tokenData.fallbackToken,

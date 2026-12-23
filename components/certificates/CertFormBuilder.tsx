@@ -49,6 +49,7 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
   const [passPercent, setPassPercent] = useState('');
   const [quizShowResult, setQuizShowResult] = useState(true);
   const [issuanceMode, setIssuanceMode] = useState<'approval' | 'auto'>('approval');
+  const [requireLogin, setRequireLogin] = useState(false);
   const [expandedSlug, setExpandedSlug] = useState<string | null>(null);
   const [subsMap, setSubsMap] = useState<Record<string, any[]>>({});
   const [subsLoading, setSubsLoading] = useState(false);
@@ -82,7 +83,7 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
   function resetSettings() {
     setFormType('form'); setTheme('classic'); setLanguage('both');
     setSubmitButtonText(''); setMaxSubmissions(''); setClosesAt('');
-    setPassPercent(''); setQuizShowResult(true); setIssuanceMode('approval');
+    setPassPercent(''); setQuizShowResult(true); setIssuanceMode('approval'); setRequireLogin(false);
   }
 
   function openCreate() {
@@ -111,6 +112,7 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
     setPassPercent(f.passPercent != null ? String(f.passPercent) : '');
     setQuizShowResult(f.quizShowResult !== false);
     setIssuanceMode(f.issuanceMode === 'auto' ? 'auto' : 'approval');
+    setRequireLogin(!!f.requireLogin);
     setMsg('');
     setShowEditor(true);
   }
@@ -172,6 +174,7 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
         passPercent: formType === 'quiz' && passPercent.trim() ? Number(passPercent) : null,
         quizShowResult,
         issuanceMode,
+        requireLogin,
       };
       const res = editingSlug
         ? await fetch(`/api/certificates/forms/${editingSlug}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
@@ -286,6 +289,7 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
                         </span>
                       );
                     })()}
+                    {f.requireLogin && <span className="text-[0.62rem] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400"><i className="fas fa-lock mr-1"></i>LOGIN REQUIRED</span>}
                     {f.issuanceMode === 'auto' && <span className="text-[0.62rem] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400"><i className="fas fa-bolt mr-1"></i>AUTO-ISSUE</span>}
                     {(f.maxSubmissions != null || f.closesAt) && (
                       <span className="text-[0.62rem] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400">
@@ -443,6 +447,10 @@ export default function CertFormBuilder({ kind, orgSlug, clubSlug, presetEventId
                 <input type="datetime-local" value={closesAt} onChange={e => setClosesAt(e.target.value)} className={inputCls} />
               </div>
               <div>
+                <label className="flex items-center gap-1.5 text-[0.72rem] text-dark-text2 cursor-pointer mb-2">
+                  <input type="checkbox" checked={requireLogin} onChange={e => setRequireLogin(e.target.checked)} className="accent-qsis" />
+                  Require login to fill this form (sign-in profile shown on the form)
+                </label>
                 <label className={labelCls}>On submit</label>
                 <select value={issuanceMode} onChange={e => setIssuanceMode(e.target.value as 'approval' | 'auto')} className={inputCls}>
                   <option value="approval">Approval required — admin accepts first</option>

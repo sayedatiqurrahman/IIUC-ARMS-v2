@@ -23,6 +23,10 @@ const FIELD_META: Record<string, { label: string; fontKey?: 'titleFontSize' | 's
   intro: { label: 'Intro line', fontKey: 'bodySize', fontRange: [7, 20], colorKey: 'text' },
   appreciation: { label: 'Appreciation paragraph', fontKey: 'bodySize', fontRange: [7, 20], colorKey: 'text' },
   closing: { label: 'Closing line', colorKey: 'secondary' },
+  certIdLabel: { label: 'Certificate ID label', colorKey: 'text' },
+  issuedLabel: { label: 'Issued label', colorKey: 'text' },
+  verifiedLabel: { label: 'Verification line', colorKey: 'text' },
+  scanLabel: { label: 'QR caption', colorKey: 'text' },
   bismillahText: { label: 'Bismillah line', colorKey: 'primary' },
 };
 
@@ -85,6 +89,12 @@ export default function VisualCertEditor({ theme, onChange, cert, onBlank }: Pro
     const d = iframe?.contentDocument;
     if (!d) return;
     const text: Record<string, string> = { ...(committed.design?.text || {}) };
+    d.querySelectorAll('[data-token]').forEach((el: any) => {
+      el.addEventListener('click', () => {
+        setSelected('token:' + (el.getAttribute('data-token') || ''));
+        setSelectedText('');
+      });
+    });
     d.querySelectorAll('[data-vfield]').forEach((el: any) => {
       text[el.getAttribute('data-vfield')] = (el.textContent || '').trim();
     });
@@ -105,7 +115,11 @@ export default function VisualCertEditor({ theme, onChange, cert, onBlank }: Pro
     style.textContent =
       '[data-vfield]{cursor:text;border-radius:4px;transition:outline-color .12s}' +
       '[data-vfield]:hover{outline:1.5px dashed #14b8a6;outline-offset:3px}' +
-      '[data-vfield]:focus{outline:2px solid #14b8a6;outline-offset:3px}';
+      '[data-vfield]:focus{outline:2px solid #14b8a6;outline-offset:3px}' +
+      '[data-vfield]:empty{display:block!important;min-height:1.15em;min-width:90px}' +
+      '[data-vfield]:empty::before{content:attr(data-placeholder);color:#9aa0a6;font-style:italic;font-size:.7em}' +
+      '[data-token]{cursor:pointer;border-radius:4px}' +
+      '[data-token]:hover{outline:1.5px dashed #8b5cf6;outline-offset:3px}';
     d.head.appendChild(style);
     d.querySelectorAll('[data-vfield]').forEach((el: any) => {
       el.setAttribute('contenteditable', 'true');
@@ -205,7 +219,14 @@ export default function VisualCertEditor({ theme, onChange, cert, onBlank }: Pro
 
         <div className="rounded-xl border border-dark-border bg-dark-bg p-3">
           <p className="text-[0.68rem] font-bold text-dark-text2 mb-2"><i className="fas fa-sliders-h mr-1"></i>{meta ? `SELECTED: ${meta.label.toUpperCase()}` : 'SELECTED ELEMENT'}</p>
-          {meta ? (
+          {selected?.startsWith('token:') ? (
+            <div className="rounded-lg border border-violet-500/40 bg-violet-500/10 p-3">
+              <p className="text-[0.7rem] font-bold text-violet-300"><i className="fas fa-database mr-1"></i>DATA FIELD — {selected.slice(6)}</p>
+              <p className="text-[0.68rem] text-dark-text2 mt-1">
+                This part is filled automatically for every recipient at issue time (name, ID, date, QR, logos, signatures…). You control its look via the template CSS (HTML mode) and the design controls — the sample values above are just a preview.
+              </p>
+            </div>
+          ) : meta ? (
             <div className="space-y-2.5">
               <textarea value={selectedText} rows={2}
                 onChange={e => setSelectedText(e.target.value)}
@@ -234,6 +255,16 @@ export default function VisualCertEditor({ theme, onChange, cert, onBlank }: Pro
 
         <div className="rounded-xl border border-dark-border bg-dark-bg p-3 space-y-2.5">
           <p className="text-[0.68rem] font-bold text-dark-text2"><i className="fas fa-palette mr-1"></i>DESIGN</p>
+          <div>
+            <label className="text-[0.65rem] text-dark-text2 block mb-1.5">Start from preset theme (applies full design)</label>
+            <select value={committed.name || ''} onChange={e => {
+              const preset = THEME_PRESETS.find(x => x.name === e.target.value);
+              if (preset) patchTheme(() => JSON.parse(JSON.stringify(preset)));
+            }} className="w-full px-2.5 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-xs outline-none focus:border-qsis">
+              <option value="">Custom / current design</option>
+              {THEME_PRESETS.map(pr => <option key={pr.name} value={pr.name}>{pr.displayName}</option>)}
+            </select>
+          </div>
           <div>
             <label className="text-[0.65rem] text-dark-text2 block mb-1.5">Color presets</label>
             <div className="flex flex-wrap gap-1.5">

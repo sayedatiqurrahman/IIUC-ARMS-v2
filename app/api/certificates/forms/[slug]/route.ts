@@ -57,6 +57,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       });
       return NextResponse.json({ submissions });
     }
+    let viewerInfo: { email: string; name: string | null; image: string | null } | null = null;
+    try {
+      const vEmail = await getUserEmail(req);
+      if (vEmail) {
+        const prof = await prisma.profile.findUnique({ where: { userId: vEmail }, select: { name: true, image: true } }).catch(() => null);
+        viewerInfo = { email: vEmail, name: prof?.name || null, image: prof?.image || null };
+      }
+    } catch {}
     const submissionsCount = await prisma.certificateFormRequest.count({ where: { formId: form.id } });
     const status = getCertFormOpenStatus(form, submissionsCount);
     let publisher: { name: string; logoUrl: string | null } = { name: 'IIUC-ARMS', logoUrl: '/qsis-logo.jpg' };
@@ -83,6 +91,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       passPercent: form.passPercent ?? null,
       quizShowResult: form.quizShowResult !== false,
       issuanceMode: form.issuanceMode || 'approval',
+      requireLogin: !!form.requireLogin,
+      viewer: viewerInfo,
       enabled: status.open,
       closedReason: status.reason,
       submissionsCount,
@@ -147,6 +157,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
     if (body?.passPercent !== undefined) data.passPercent = body.passPercent != null && Number.isFinite(Number(body.passPercent)) ? Math.max(0, Math.min(100, Math.round(Number(body.passPercent)))) : null;
     if (body?.quizShowResult !== undefined) data.quizShowResult = !!body.quizShowResult;
     if (body?.issuanceMode !== undefined) data.issuanceMode = body.issuanceMode === 'auto' ? 'auto' : 'approval';
+    if (body?.requireLogin !== undefined) data.requireLogin = !!body.requireLogin;
     if (body?.fields !== undefined) {
       const { fields, error } = sanitizeFormFields(body.fields);
       if (error || !fields) return NextResponse.json({ error: error || 'Invalid fields' }, { status: 400 });
@@ -198,12 +209,36 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       return NextResponse.json({ error: msg, closedReason: openStatus.reason }, { status: 403 });
     }
 
+    const viewerEmail = await getUserEmail(req);
+    if (form.requireLogin && !viewerEmail) {
+      return NextResponse.json({ error: 'login_required', message: 'You must sign in to fill this form' }, { status: 401 });
+    }
     const body = await req.json().catch(() => ({}));
     const fields = parseFormFields(form.fields);
     const { values, error } = validateFormValues(fields, body?.values || {});
     if (error || !values) return NextResponse.json({ error: error || 'Invalid submission' }, { status: 400 });
 
     const mapped = mapValuesToCertificateFields(fields, values);
+    // Duplicate protection: same university ID, same email, or same account
+    // on the same form -> already responded (do not submit again).
+    {
+      const dupEmail = (mapped.email || '').trim().toLowerCase();
+      const dupUid = (mapped.universityId || '').trim();
+      const orConds: any[] = [];
+      if (viewerEmail) orConds.push({ submittedBy: viewerEmail });
+      if (dupUid) orConds.push({ universityId: dupUid });
+      let isDup = false;
+      if (orConds.length > 0) {
+        isDup = (await prisma.certificateFormRequest.count({ where: { formId: form.id, OR: orConds } })) > 0;
+      }
+      if (!isDup && dupEmail) {
+        const rows = await prisma.certificateFormRequest.findMany({ where: { formId: form.id, email: { not: null } }, select: { email: true } });
+        isDup = rows.some((r: any) => (r.email || '').toLowerCase() === dupEmail);
+      }
+      if (isDup) {
+        return NextResponse.json({ error: 'duplicate', message: 'You have already responded to this form. Please do not submit again.' }, { status: 409 });
+      }
+    }
     const quizScore = form.formType === 'quiz' ? computeQuizScore(fields, values) : null;
     const firstText = Object.values(values).find(v => typeof v === 'string' && v.trim()) as string | undefined;
     const request = await prisma.certificateFormRequest.create({
@@ -223,7 +258,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
         session: mapped.session || null,
         post: mapped.post || null,
         servicePeriod: mapped.servicePeriod || null,
-        email: mapped.email || null,
+        email: mapped.email ? mapped.email.trim().toLowerCase() : null,
+        submittedBy: viewerEmail || null,
       },
     });
     // Auto-issue mode: generate the certificate immediately on submit

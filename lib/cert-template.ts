@@ -799,21 +799,22 @@ export function buildVisualTemplate(theme: VisualTemplateTheme & { name?: string
 
   // Every placeholder (club/studio + contributor) is wired into the blank
   // visual layout; value-less tokens render empty and hide themselves.
+  const tOr = (v: string | undefined, fb: string) => (v !== undefined ? v : fb);
   const html = `
 ${marker}
 <div class="vcert">
-  <div class="vcert-logos">{{organizationLogosHtml}}</div>
-  <div class="vcert-org">{{organization}}</div>
-  <div class="vcert-bismillah" data-vfield="bismillahText">${esc(text.bismillahText || '')}</div>
-  <h1 class="vcert-title" data-vfield="mainTitle">${esc(text.mainTitle || 'CERTIFICATE')}</h1>
-  <div class="vcert-subtitle" data-vfield="subtitle">${esc(text.subtitle || 'OF ACHIEVEMENT')}</div>
+  <div class="vcert-logos" data-token="organizationLogosHtml">{{organizationLogosHtml}}</div>
+  <div class="vcert-org" data-token="organization">{{organization}}</div>
+  <div class="vcert-bismillah" data-vfield="bismillahText" data-placeholder="Click to add bismillah line">${esc(text.bismillahText || '')}</div>
+  <h1 class="vcert-title" data-vfield="mainTitle" data-placeholder="Click to add title">${esc(tOr(text.mainTitle, 'CERTIFICATE'))}</h1>
+  <div class="vcert-subtitle" data-vfield="subtitle" data-placeholder="Click to add subtitle">${esc(tOr(text.subtitle, 'OF ACHIEVEMENT'))}</div>
   <div class="vcert-rule"></div>
-  <p class="vcert-intro" data-vfield="intro">${esc(text.intro || 'Proudly presented to')}</p>
-  <div class="vcert-name">{{memberName}}</div>
-  <p class="vcert-meta"><span class="vtok" data-label="">{{universityId}}</span> &middot; <span class="vtok" data-label="">{{department}}</span><span class="vtok" data-label=" · ">{{session}}</span></p>
-  <p class="vcert-event"><span class="vtok" data-label="">{{eventName}}</span><span class="vtok" data-label=" — ">{{post}}</span><span class="vtok" data-label=" — ">{{role}}</span></p>
-  <p class="vcert-service"><span class="vtok" data-label="Service period: ">{{servicePeriod}}</span></p>
-  <div class="vcert-contrib">
+  <p class="vcert-intro" data-vfield="intro" data-placeholder="Click to add intro line">${esc(tOr(text.intro, 'Proudly presented to'))}</p>
+  <div class="vcert-name" data-token="memberName">{{memberName}}</div>
+  <p class="vcert-meta" data-token="universityId/department/session"><span class="vtok" data-label="">{{universityId}}</span> &middot; <span class="vtok" data-label="">{{department}}</span><span class="vtok" data-label=" · ">{{session}}</span></p>
+  <p class="vcert-event" data-token="eventName/post"><span class="vtok" data-label="">{{eventName}}</span><span class="vtok" data-label=" — ">{{post}}</span><span class="vtok" data-label=" — ">{{role}}</span></p>
+  <p class="vcert-service" data-token="servicePeriod"><span class="vtok" data-label="Service period: ">{{servicePeriod}}</span></p>
+  <div class="vcert-contrib" data-token="contributorStats">
     <img class="vcert-avatar" src="{{avatarUrl}}" alt="" />
     <span class="vstat"><span class="vtok" data-label="GitHub: ">{{githubLogin}}</span></span>
     <a class="vcert-ghlink" href="{{githubUrl}}">GitHub profile</a>
@@ -829,15 +830,15 @@ ${marker}
     <span class="vstat"><span class="vtok" data-label="Latest: ">{{lastContribution}}</span></span>
     <div class="vcert-contrib-details">{{contributionDetails}}</div>
   </div>
-  <p class="vcert-appreciation" data-vfield="appreciation">${esc(text.appreciation || '')}</p>
+  <p class="vcert-appreciation" data-vfield="appreciation" data-placeholder="Click to add appreciation / description paragraph">${esc(text.appreciation || '')}</p>
   <div class="vcert-rule"></div>
-  <p class="vcert-closing" data-vfield="closing">${esc(text.closing || '')}</p>
+  <p class="vcert-closing" data-vfield="closing" data-placeholder="Click to add closing line">${esc(text.closing || '')}</p>
   <div class="vcert-foot">
-    <div class="vcert-sigs">{{signatoriesHtml}}</div>
-    <div class="vcert-qr">{{qrCode}}<span>Scan to verify</span></div>
+    <div class="vcert-sigs" data-token="signatoriesHtml">{{signatoriesHtml}}</div>
+    <div class="vcert-qr" data-token="qrCode">{{qrCode}}<span data-vfield="scanLabel" data-placeholder="QR caption">${esc(tOr(text.scanLabel, 'Scan to verify'))}</span></div>
   </div>
-  <div class="vcert-founder"><span class="vtok" data-label="">{{founderName}}</span><span class="vtok" data-label=" · ">{{founderTitle}}</span><span class="vtok" data-label=" · Issued by ">{{issuedBy}}</span></div>
-  <div class="vcert-id">Certificate ID: {{certificateId}} &middot; Issued {{issuedAt}} ({{issuedAtLong}}) &middot; Verified at <a href="{{verifyUrl}}">arms.iiuc.net</a> &middot; {{siteUrl}}</div>
+  <div class="vcert-founder" data-token="founder/issuedBy"><span class="vtok" data-label="">{{founderName}}</span><span class="vtok" data-label=" · ">{{founderTitle}}</span><span class="vtok" data-label=" · Issued by ">{{issuedBy}}</span></div>
+  <div class="vcert-id"><span data-vfield="certIdLabel" data-placeholder="ID label">${esc(tOr(text.certIdLabel, 'Certificate ID:'))}</span> <span data-token="certificateId">{{certificateId}}</span> &middot; <span data-vfield="issuedLabel" data-placeholder="Issued label">${esc(tOr(text.issuedLabel, 'Issued'))}</span> <span data-token="issuedAt">{{issuedAtLong}}</span> &middot; <span data-vfield="verifiedLabel" data-placeholder="Verification line">${esc(tOr(text.verifiedLabel, 'Verified at arms.iiuc.net'))}</span> &middot; <span data-token="siteUrl">{{siteUrl}}</span></div>
 </div>`;
 
   const css = `

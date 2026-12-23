@@ -560,6 +560,7 @@ model StudioCertEvent {
   eventDate   String?
   description String?
   formEnabled Boolean  @default(false)
+  theme       String?                   // JSON: CertTheme for THIS event's certificates only
   createdBy   String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -592,6 +593,7 @@ model CertificateFormRequest {
   values        String?                   // JSON: { fieldKey: submittedValue } for custom form fields
   score         Int?                      // quiz score percent (0-100), quiz forms only
   passed        Boolean?                  // quiz pass/fail vs form passPercent
+  submittedBy   String?                   // signed-in user email (requireLogin forms / logged-in fills)
   reviewedBy    String?
   reviewedAt    DateTime?
   createdAt     DateTime @default(now())
@@ -625,6 +627,7 @@ model CertificateForm {
   passPercent Int?                        // quiz passing percent
   quizShowResult Boolean @default(true)
   issuanceMode String  @default("approval") // approval (admin must accept) | auto (issue instantly on submit)
+  requireLogin Boolean  @default(false)     // must be signed in to fill/submit this form
   fields      String                  // JSON: [{key,label,bnLabel?,type,required,options?,placeholder?,mapTo?,correctAnswer?,points?}]
   createdBy   String
   createdAt   DateTime @default(now())

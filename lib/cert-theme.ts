@@ -53,6 +53,10 @@ export interface CertTextConfig {
   appreciation?: string;   // optional appreciation paragraph (blank = not printed). Supports {post} {clubName} {eventName} {memberName}
   institutionName?: string;// overrides the header university line
   tagline?: string;        // subtitle under the university name
+  certIdLabel?: string;    // footer label before the certificate ID
+  issuedLabel?: string;    // footer label before the issue date
+  verifiedLabel?: string;  // footer verification line
+  scanLabel?: string;      // caption under the QR code
 }
 
 export interface CertFontConfig {
@@ -141,6 +145,10 @@ export const DESIGN_DEFAULTS: Required<CertDesignConfig> = {
     appreciation: '',
     institutionName: 'INTERNATIONAL ISLAMIC UNIVERSITY CHITTAGONG',
     tagline: 'An International Centre for Higher Education and Research',
+    certIdLabel: 'Certificate ID:',
+    issuedLabel: 'Issued',
+    verifiedLabel: 'Verified at arms.iiuc.net',
+    scanLabel: 'Scan to verify',
   },
   fonts: {
     titleFontSize: 30,

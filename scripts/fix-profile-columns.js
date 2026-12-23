@@ -364,12 +364,13 @@ async function main() {
   await safeExec(`CREATE TABLE IF NOT EXISTS "StudioCertEvent" (
     "id" TEXT NOT NULL PRIMARY KEY, "orgId" TEXT NOT NULL, "title" TEXT NOT NULL,
     "eventDate" TEXT, "description" TEXT, "formEnabled" INTEGER NOT NULL DEFAULT 0,
-    "createdBy" TEXT NOT NULL,
+    "theme" TEXT, "createdBy" TEXT NOT NULL,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "StudioCertEvent_orgId_fkey" FOREIGN KEY ("orgId") REFERENCES "StudioOrganization"("id") ON DELETE CASCADE ON UPDATE CASCADE
   )`, 'StudioCertEvent table');
   await safeExec(`CREATE INDEX IF NOT EXISTS "StudioCertEvent_orgId_idx" ON "StudioCertEvent"("orgId")`, 'StudioCertEvent.orgId idx');
+  await safeExec(`ALTER TABLE "StudioCertEvent" ADD COLUMN "theme" TEXT`, 'StudioCertEvent.theme col');
 
   // ── CertificateFormRequest table ──
   await safeExec(`CREATE TABLE IF NOT EXISTS "CertificateFormRequest" (
@@ -398,6 +399,8 @@ async function main() {
   await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "passPercent" INTEGER`, 'CertificateForm.passPercent col');
   await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "quizShowResult" INTEGER NOT NULL DEFAULT 1`, 'CertificateForm.quizShowResult col');
   await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "issuanceMode" TEXT NOT NULL DEFAULT 'approval'`, 'CertificateForm.issuanceMode col');
+  await safeExec(`ALTER TABLE "CertificateForm" ADD COLUMN "requireLogin" INTEGER NOT NULL DEFAULT 0`, 'CertificateForm.requireLogin col');
+  await safeExec(`ALTER TABLE "CertificateFormRequest" ADD COLUMN "submittedBy" TEXT`, 'CertificateFormRequest.submittedBy col');
 
   // ── CertificateForm table (admin-built Google-Form-style certificate forms) ──
   await safeExec(`CREATE TABLE IF NOT EXISTS "CertificateForm" (
@@ -411,6 +414,7 @@ async function main() {
     "maxSubmissions" INTEGER, "closesAt" DATETIME, "passPercent" INTEGER,
     "quizShowResult" INTEGER NOT NULL DEFAULT 1,
     "issuanceMode" TEXT NOT NULL DEFAULT 'approval',
+    "requireLogin" INTEGER NOT NULL DEFAULT 0,
     "fields" TEXT NOT NULL, "createdBy" TEXT NOT NULL,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP

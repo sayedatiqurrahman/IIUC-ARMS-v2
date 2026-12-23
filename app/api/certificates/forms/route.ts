@@ -161,6 +161,7 @@ export async function POST(req: NextRequest) {
         passPercent: body?.passPercent != null && Number.isFinite(Number(body.passPercent)) ? Math.max(0, Math.min(100, Math.round(Number(body.passPercent)))) : null,
         quizShowResult: body?.quizShowResult !== undefined ? !!body.quizShowResult : true,
         issuanceMode: body?.issuanceMode === 'auto' ? 'auto' : 'approval',
+        requireLogin: !!body?.requireLogin,
         fields: JSON.stringify(fields),
         createdBy: email,
       },

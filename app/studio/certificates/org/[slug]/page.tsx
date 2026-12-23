@@ -10,6 +10,8 @@ import type { TemplateCertificateHandle } from '@/components/certificates/Templa
 import TemplateCertificate from '@/components/certificates/TemplateCertificate';
 import { parseSpreadsheetFile, mapCertificateRows, downloadCsvTemplate } from '@/lib/spreadsheet';
 import CertFormBuilder from '@/components/certificates/CertFormBuilder';
+import VisualCertEditor from '@/components/certificates/VisualCertEditor';
+import { buildVisualTemplate } from '@/lib/cert-template';
 import { normalizeUniversityId } from '@/lib/utils';
 
 interface CertRow {
@@ -91,6 +93,9 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
   const [newMemberRole, setNewMemberRole] = useState<'admin' | 'moderator'>('moderator');
   const [builderEventId, setBuilderEventId] = useState('');
   const [requestEventFilter, setRequestEventFilter] = useState('');
+  const [eventDesignCtx, setEventDesignCtx] = useState<{ evId: string; title: string; eventDate: string; description: string } | null>(null);
+  const [eventDraftTheme, setEventDraftTheme] = useState<any>(null);
+  const [savingEventDesign, setSavingEventDesign] = useState(false);
   const [eventSearch, setEventSearch] = useState('');
   const [isArmsAdmin, setIsArmsAdmin] = useState(false);
   const [setupDesc, setSetupDesc] = useState('');
@@ -530,6 +535,59 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
     setSavingSettings(false);
   }
 
+  function openEventDesign(ev: any) {
+    let theme: any = { ...selectedTheme };
+    try {
+      if (ev.theme) {
+        const parsed = JSON.parse(ev.theme);
+        theme = { ...theme, ...parsed, colors: { ...theme.colors, ...(parsed.colors || {}) }, design: parsed.design || theme.design };
+      }
+    } catch {}
+    setEventDraftTheme(theme);
+    setEventDesignCtx({ evId: ev.id, title: ev.title || '', eventDate: ev.eventDate || '', description: ev.description || '' });
+  }
+
+  async function saveEventDesign(publish: boolean) {
+    if (!eventDesignCtx || !eventDraftTheme) return;
+    setSavingEventDesign(true);
+    try {
+      const themeJson = JSON.stringify(eventDraftTheme);
+      const res = await fetch(`/api/studio/certificates/orgs/${slug}/events`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: eventDesignCtx.evId, title: eventDesignCtx.title.trim(), eventDate: eventDesignCtx.eventDate || null, description: eventDesignCtx.description.trim() || null, theme: themeJson }),
+      });
+      const d = await res.json();
+      if (!d.success) { alert(d.error || 'Failed to save event design'); setSavingEventDesign(false); return; }
+      setEvents(prev => prev.map(e => e.id === eventDesignCtx.evId ? d.event : e));
+      if (publish) {
+        const tpl = buildVisualTemplate(eventDraftTheme);
+        const pres = await fetch('/api/certificates/templates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: `${org?.name || slug} — ${eventDesignCtx.title}`, scope: 'studio', html: tpl.html, css: tpl.css, isPublished: true }),
+        });
+        const pd = await pres.json();
+        if (!pd.success) alert(pd.error || 'Saved to event, but publishing failed');
+        else alert('Event design saved and published to the design repository (public).');
+      } else {
+        alert('Event certificate design saved — it now applies only to this event.');
+      }
+      setEventDesignCtx(null);
+    } catch { alert('Network error'); }
+    setSavingEventDesign(false);
+  }
+
+  function eventThemeFor(cert: any): any {
+    const evId = cert?.eventId || selectedEventId;
+    const ev = evId ? events.find((e: any) => e.id === evId) : null;
+    if (!ev?.theme) return selectedTheme;
+    try {
+      const parsed = JSON.parse(ev.theme);
+      return { ...selectedTheme, ...parsed, colors: { ...selectedTheme.colors, ...(parsed.colors || {}) }, design: parsed.design || selectedTheme.design };
+    } catch { return selectedTheme; }
+  }
+
   async function handleIssue() {
     const valid = rows.filter(r => r.memberName.trim() && r.universityId.trim() && r.department.trim());
     if (valid.length === 0) return;
@@ -638,7 +696,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
       issuedBy: org?.name || slug,
       issuedAt: cert.issuedAt || new Date().toISOString(),
       signatories: signatories.filter(s => s.name.trim()),
-      theme: selectedTheme,
+      theme: eventThemeFor(cert),
       templateId: cert.templateId || selectedTemplateId || undefined,
     };
   }
@@ -703,6 +761,10 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                               <i className="fas fa-inbox mr-1"></i>Requests{evPending > 0 ? ` (${evPending})` : ''}
                             </button>
 
+                            <button onClick={() => openEventDesign(ev)} title="This event's own certificate design + description (separate from other events)"
+                              className="px-2.5 py-1.5 rounded-lg bg-violet-500/15 text-violet-400 text-[0.68rem] font-semibold hover:bg-violet-500/25 transition cursor-pointer border-none">
+                              <i className="fas fa-palette mr-1"></i>Certificate design
+                            </button>
                             <button onClick={() => handleDeleteEvent(ev)} title="Delete this event"
                               className="px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-400 text-[0.68rem] font-semibold hover:bg-red-500/20 transition cursor-pointer border-none">
                               <i className="fas fa-trash mr-1"></i>Delete
@@ -1451,6 +1513,40 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
             </div>
           </div>
         )}
+        {/* Event certificate design — full-window Canva editor, per-event only */}
+        {eventDesignCtx && eventDraftTheme && (
+          <div className="fixed inset-0 z-[70] bg-dark-bg flex flex-col">
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-dark-border flex-wrap shrink-0">
+              <span className="text-sm font-bold text-dark-text"><i className="fas fa-palette text-violet-400 mr-2"></i>Event Certificate Design</span>
+              <input type="text" value={eventDesignCtx.title} onChange={e => setEventDesignCtx(c => c ? { ...c, title: e.target.value } : c)} placeholder="Event title"
+                className="px-3 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-xs outline-none focus:border-qsis w-52" />
+              <input type="date" value={eventDesignCtx.eventDate} onChange={e => setEventDesignCtx(c => c ? { ...c, eventDate: e.target.value } : c)}
+                className="px-3 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-xs outline-none focus:border-qsis" />
+              <input type="text" value={eventDesignCtx.description} onChange={e => setEventDesignCtx(c => c ? { ...c, description: e.target.value } : c)} placeholder="Event description (optional)"
+                className="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text text-xs outline-none focus:border-qsis" />
+              <span className="flex-1"></span>
+              <button onClick={() => setEventDesignCtx(null)}
+                className="px-3.5 py-2 rounded-lg border border-dark-border text-dark-text2 text-xs font-semibold hover:text-dark-text transition cursor-pointer bg-dark-bg2">
+                <i className="fas fa-times mr-1"></i>Close
+              </button>
+              <button onClick={() => saveEventDesign(true)} disabled={savingEventDesign}
+                className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:opacity-90 transition disabled:opacity-50 cursor-pointer border-none">
+                {savingEventDesign ? <><i className="fas fa-spinner fa-spin mr-1"></i>Saving…</> : <><i className="fas fa-globe mr-1"></i>Save + Publish Design</>}
+              </button>
+              <button onClick={() => saveEventDesign(false)} disabled={savingEventDesign}
+                className="px-4 py-2 bg-qsis text-white rounded-lg text-sm font-bold hover:opacity-90 transition disabled:opacity-50 cursor-pointer border-none">
+                {savingEventDesign ? <><i className="fas fa-spinner fa-spin mr-1"></i>Saving…</> : <><i className="fas fa-save mr-1"></i>Save to This Event</>}
+              </button>
+            </div>
+            <p className="px-4 pt-3 text-[0.72rem] text-dark-text2 shrink-0">
+              This design &amp; its texts (intro / appreciation / closing) apply <strong>only to “{eventDesignCtx.title}”</strong> certificates — other events keep their own design. Click any text on the canvas and type; publish to also add it to the public design repository.
+            </p>
+            <div className="flex-1 overflow-y-auto p-4">
+              <VisualCertEditor theme={eventDraftTheme} onChange={setEventDraftTheme} cert={{ ...templatePreviewCert(), eventName: eventDesignCtx.title }} />
+            </div>
+          </div>
+        )}
+
         {/* Hidden HTML-template renderer for PDF downloads */}
         {htmlDownloadingRefState && htmlTemplateForQueue && (
           <div style={{ position: 'fixed', left: -9999, top: 0, zIndex: -1 }} aria-hidden="true">

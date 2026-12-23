@@ -350,6 +350,7 @@ const TemplateCertificate = forwardRef<TemplateCertificateHandle, Props>(functio
         <div style={{ width: 1123, height: 794, margin: '0 auto', transform: `scale(${scale})`, transformOrigin: 'top left' }}>
           <iframe
             ref={iframeRef}
+            loading="lazy"
             title={`Certificate ${cert?.certificateId || ''}`}
             srcDoc={doc}
             sandbox="allow-same-origin"
