@@ -135,21 +135,9 @@ export const authOptions: NextAuthOptions = {
         email: { label: 'Email', type: 'email' },
         name: { label: 'Name', type: 'text' },
         image: { label: 'Image', type: 'text' },
-        turnstileToken: { label: 'Turnstile Token', type: 'text' },
       },
       async authorize(credentials) {
         if (!credentials?.idToken) { console.log('[Auth] authorize: no idToken'); return null; }
-
-        // Verify Turnstile token (skip for TOTP step — already verified at login)
-        if (credentials.turnstileToken) {
-          try {
-            const { verifyTurnstile } = await import('@/lib/verifyTurnstile');
-            const turnstileValid = await verifyTurnstile(credentials.turnstileToken);
-            if (!turnstileValid) return null;
-          } catch {
-            // Turnstile verification skipped
-          }
-        }
 
         // Try Firebase Admin verification first
         const decoded = await verifyFirebaseToken(credentials.idToken);

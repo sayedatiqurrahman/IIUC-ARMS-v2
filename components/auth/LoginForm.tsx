@@ -28,8 +28,6 @@ interface LoginFormProps {
   onMagicLink: (e: React.FormEvent) => void;
   onTotpVerify: (e: React.FormEvent) => void;
   onClose: () => void;
-  turnstileContainerId: string;
-  turnstileReady: boolean;
   onForgotPassword: () => void;
   onSwitchToSignup: () => void;
   linkedHint?: string;
@@ -47,8 +45,7 @@ export default function LoginForm({
   totpAvailable, pendingCredentials, setPendingCredentials,
   magicLink2faSent, setMagicLink2faSent,
   onEmailLogin, onGoogleLogin, onMagicLink, onTotpVerify,
-  onClose, turnstileContainerId, turnstileReady,
-  onForgotPassword, onSwitchToSignup,
+  onClose,   onForgotPassword, onSwitchToSignup,
   linkedHint,
   banReason, bannedBy,
 }: LoginFormProps) {
@@ -363,12 +360,12 @@ export default function LoginForm({
             )}
 
             <div className="mb-4 flex justify-center">
-              <div id={turnstileContainerId}></div>
+              
             </div>
 
             <button
               type="submit"
-              disabled={loading || !turnstileReady}
+              disabled={loading}
               className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-br from-qsis to-qsis-dark text-white font-semibold text-[0.85rem] border-none cursor-pointer hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? (

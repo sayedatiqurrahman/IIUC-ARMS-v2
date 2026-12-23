@@ -1,25 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyTurnstile } from '@/lib/verifyTurnstile';
 
 export async function POST(req: NextRequest) {
   try {
-    const { idToken, turnstileToken } = await req.json();
+    const { idToken } = await req.json();
 
     if (!idToken) {
       return NextResponse.json({ error: 'Firebase ID token required' }, { status: 400 });
-    }
-
-    // Verify Turnstile if token provided
-    if (turnstileToken && process.env.TURNSTILE_SECRET) {
-      try {
-        const ip = req.headers.get('x-forwarded-for')?.split(',')[0] || undefined;
-        const turnstileValid = await verifyTurnstile(turnstileToken, ip);
-        if (!turnstileValid) {
-          return NextResponse.json({ error: 'Turnstile verification failed' }, { status: 403 });
-        }
-      } catch {
-        // Turnstile verification skipped
-      }
     }
 
     // In production, verify the Firebase ID token server-side using Firebase Admin SDK

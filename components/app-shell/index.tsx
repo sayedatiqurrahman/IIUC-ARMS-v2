@@ -14,7 +14,6 @@ import { purgeExpiredCache } from '@/lib/file-cache';
 import { useConfirm } from '@/components/ConfirmModal';
 import OperationProgress from '@/components/OperationProgress';
 import { isStandalone, isInBrowser, isIOSBrowser, type BeforeInstallPromptEvent } from '@/lib/standalone';
-import { useTurnstile } from '@/lib/useTurnstile';
 import { useUserAccess } from '@/lib/useUserAccess';
 import { useScheduledPublishPoller } from '@/hooks/useScheduledPublishPoller';
 
@@ -136,19 +135,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const showInstallBanner = isInBrowser() && !installBannerDismissed && (canInstall !== null || isIOSBrowser());
 
-  // Pre-render Turnstile when Sign In is clicked
-  const turnstileContainerId = 'pre-login-turnstile-container';
-  const { renderWidget: renderTurnstile, getToken: getTurnstileToken, remove: removeTurnstile } = useTurnstile();
-  const [preRenderedTurnstile, setPreRenderedTurnstile] = useState(false);
-
   const handleOpenLogin = useCallback(() => {
     setLoginModalOpen(true);
-    if (!preRenderedTurnstile) {
-      setTimeout(() => {
-        renderTurnstile(turnstileContainerId, 'LOGIN').then(() => setPreRenderedTurnstile(true));
-      }, 100);
-    }
-  }, [preRenderedTurnstile, renderTurnstile]);
+  }, []);
 
   // Handle Google redirect result (for Brave/browsers that block popup)
   useEffect(() => {
@@ -1264,13 +1253,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         />
       )}
 
-      {/* Pre-rendered Turnstile (hidden, starts verifying immediately) */}
-      <div className="fixed top-0 left-0 w-0 h-0 overflow-hidden opacity-0 pointer-events-none" aria-hidden="true">
-        <div id={turnstileContainerId}></div>
-      </div>
-
       {/* LOGIN MODAL */}
-      <LoginModal isOpen={loginModalOpen} onClose={() => setLoginModalOpen(false)} preRenderedTurnstileContainer={preRenderedTurnstile ? turnstileContainerId : undefined} />
+      <LoginModal isOpen={loginModalOpen} onClose={() => setLoginModalOpen(false)} />
       {confirmDialog}
 
       {/* GLOBAL OPERATION PROGRESS (delete / rename / create course) */}

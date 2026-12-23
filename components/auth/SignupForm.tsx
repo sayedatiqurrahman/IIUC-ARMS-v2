@@ -19,8 +19,6 @@ interface SignupFormProps {
   onEmailSignup: (e: React.FormEvent) => void;
   onGoogleLogin: () => void;
   onClose: () => void;
-  turnstileContainerId: string;
-  turnstileReady: boolean;
   onSwitchToLogin: () => void;
 }
 
@@ -32,8 +30,7 @@ export default function SignupForm({
   contact, setContact, gender, setGender,
   loading, error, success,
   onEmailSignup, onGoogleLogin, onClose,
-  turnstileContainerId, turnstileReady,
-  onSwitchToLogin,
+    onSwitchToLogin,
 }: SignupFormProps) {
   const needsApproval = !!email && !isUniversityEmail(email);
   return (
@@ -165,14 +162,13 @@ export default function SignupForm({
               </div>
             )}
 
-            {/* Turnstile Widget */}
             <div className="mb-4 flex justify-center">
-              <div id={turnstileContainerId}></div>
+              
             </div>
 
             <button
               type="submit"
-              disabled={loading || !turnstileReady}
+              disabled={loading}
               className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-br from-qsis to-qsis-dark text-white font-semibold text-[0.85rem] border-none cursor-pointer hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? (

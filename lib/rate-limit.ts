@@ -75,6 +75,5 @@ export const RATE_LIMITS = {
   admin: { windowMs: 60 * 1000, max: 60, message: 'Too many admin requests. Slow down.' },
   faculty: { windowMs: 60 * 1000, max: 30, message: 'Too many faculty requests. Slow down.' },
   general: { windowMs: 60 * 1000, max: 60, message: 'Too many requests. Slow down.' },
-  turnstile: { windowMs: 60 * 1000, max: 20, message: 'Too many verification attempts.' },
   totp: { windowMs: 5 * 60 * 1000, max: 5, message: 'Too many TOTP attempts. Try again in 5 minutes.' },
 } as const;

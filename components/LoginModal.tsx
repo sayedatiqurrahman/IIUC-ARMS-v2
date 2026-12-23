@@ -3,17 +3,15 @@
 import { signIn } from 'next-auth/react';
 import { useState, useEffect } from 'react';
 import { signInWithGoogle, signInWithEmail, signUpWithEmail, resetPassword, sendMagicLink } from '@/lib/firebase';
-import { useTurnstile } from '@/lib/useTurnstile';
 import { LoginForm, SignupForm, ForgotPassword } from '@/components/auth';
 import AccessGate from '@/components/auth/AccessGate';
 
 interface LoginModalProps {
   isOpen: boolean;
   onClose: () => void;
-  preRenderedTurnstileContainer?: string;
 }
 
-export default function LoginModal({ isOpen, onClose, preRenderedTurnstileContainer }: LoginModalProps) {
+export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -27,7 +25,6 @@ export default function LoginModal({ isOpen, onClose, preRenderedTurnstileContai
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [forgotPasswordEmail, setForgotPasswordEmail] = useState('');
   const [forgotPasswordSent, setForgotPasswordSent] = useState(false);
-  const [turnstileReady, setTurnstileReady] = useState(false);
   const [loginMode, setLoginMode] = useState<'password' | 'magiclink'>('password');
   const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [totpStep, setTotpStep] = useState(false);
@@ -42,26 +39,14 @@ export default function LoginModal({ isOpen, onClose, preRenderedTurnstileContai
   const [linkPassword, setLinkPassword] = useState('');
   const [linkedEmailHint, setLinkedEmailHint] = useState('');
   const [accessGate, setAccessGate] = useState<{ email: string; status?: string | null } | null>(null);
-  const turnstileContainerId = 'login-turnstile-container';
-  const { renderWidget, getToken, reset } = useTurnstile();
   const isDev = process.env.NODE_ENV === 'development';
-
-  useEffect(() => {
-    if (isOpen) {
-      if (preRenderedTurnstileContainer) { setTurnstileReady(true); }
-      else {
-        const timer = setTimeout(() => { renderWidget(turnstileContainerId, 'LOGIN').then(() => setTurnstileReady(true)); }, 500);
-        return () => clearTimeout(timer);
-      }
-    }
-  }, [isOpen, renderWidget, preRenderedTurnstileContainer]);
 
   useEffect(() => {
     if (!isOpen) {
       setEmail(''); setPassword(''); setError(''); setSuccess('');
       setSignupName(''); setSignupId(''); setSignupContact(''); setSignupGender('');
       setShowForgotPassword(false); setForgotPasswordEmail(''); setForgotPasswordSent(false);
-      setTurnstileReady(false); setLoginMode('password'); setMagicLinkSent(false);
+      setLoginMode('password'); setMagicLinkSent(false);
       setTotpStep(false); setTotpAvailable(false); setTotpCode(''); setTotpTargetEmail('');
       setPendingCredentials(null); setMagicLink2faSent(false);
       setBanReason(null); setBannedBy(null);
@@ -126,17 +111,6 @@ export default function LoginModal({ isOpen, onClose, preRenderedTurnstileContai
     }
   };
 
-  async function verifyTurnstileToken(): Promise<boolean> {
-    if (isDev) return true;
-    const token = (preRenderedTurnstileContainer ? getToken(preRenderedTurnstileContainer) : null) || getToken(turnstileContainerId);
-    if (!token) { setError('Please complete the captcha verification'); return false; }
-    try {
-      const res = await fetch('/api/auth/turnstile/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
-      const data = await res.json();
-      if (!data.success) { setError('Captcha verification failed. Please try again.'); reset(); return false; }
-      return true;
-    } catch { setError('Captcha verification failed. Please try again.'); reset(); return false; }
-  }
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -214,9 +188,6 @@ export default function LoginModal({ isOpen, onClose, preRenderedTurnstileContai
           if (!signupName.trim()) { setError('Please enter your full name as it appears on your university certificate.'); setLoading(false); return; }
           if (!signupId.trim() || signupId.trim().length < 3) { setError('Please enter your student/university ID so a manager can verify you.'); setLoading(false); return; }
         }
-
-        const turnstileValid = await verifyTurnstileToken();
-        if (!turnstileValid) { setLoading(false); return; }
 
         const result = await signUpWithEmail(effectiveEmail, password);
         user = result.user;
@@ -310,11 +281,9 @@ export default function LoginModal({ isOpen, onClose, preRenderedTurnstileContai
             setMagicLinkSent(true);
             setSuccess(`That's a linked account — sending a magic link instead of using a password. Check your inbox (incl. spam/junk and "All Mail") and click it to sign in.`);
             setLoading(false);
-            reset();
             return;
           } catch {
             setError('This is a linked account. Use "Continue with Google" or a Magic Link to sign in.');
-            reset();
             return;
           }
         }
@@ -328,7 +297,6 @@ export default function LoginModal({ isOpen, onClose, preRenderedTurnstileContai
         : firebaseCode === 'auth/too-many-requests' ? 'Too many attempts. Please try again later.'
         : 'Something went wrong. If you don\'t have an account, please sign up first.';
       setError(msg);
-      reset();
     } finally { setLoading(false); }
   };
 
@@ -518,8 +486,6 @@ export default function LoginModal({ isOpen, onClose, preRenderedTurnstileContai
     if (!isValidEmail(targetEmail)) { setError('Please enter a valid email address or versity ID'); return; }
     setLoading(true);
     try {
-      const turnstileValid = await verifyTurnstileToken();
-      if (!turnstileValid) { setLoading(false); return; }
       await sendMagicLink(targetEmail);
       const isUni = isUniversityEmail(targetEmail);
       setMagicLinkSent(true);
@@ -579,10 +545,10 @@ export default function LoginModal({ isOpen, onClose, preRenderedTurnstileContai
           setAccessGate({ email: gateEmail, status: null });
           return;
         }
-        setError('Login failed'); reset();
+        setError('Login failed');
       }
       else if (result?.ok) { onClose(); return; }
-      else { setError('Login failed. Please try again.'); reset(); }
+      else { setError('Login failed. Please try again.'); }
     } catch { setError('Verification failed'); }
     finally { setLoading(false); }
   };
@@ -688,8 +654,6 @@ export default function LoginModal({ isOpen, onClose, preRenderedTurnstileContai
         onEmailSignup={handleEmailLogin}
         onGoogleLogin={handleGoogleLogin}
         onClose={onClose}
-        turnstileContainerId={turnstileContainerId}
-        turnstileReady={turnstileReady}
         onSwitchToLogin={() => { setIsSignUp(false); setError(''); setSuccess(''); }}
       />
     );
@@ -724,8 +688,6 @@ export default function LoginModal({ isOpen, onClose, preRenderedTurnstileContai
       onMagicLink={handleMagicLink}
       onTotpVerify={handleTotpVerify}
       onClose={onClose}
-      turnstileContainerId={turnstileContainerId}
-      turnstileReady={turnstileReady}
       onForgotPassword={() => { setShowForgotPassword(true); setForgotPasswordEmail(email); setError(''); setSuccess(''); }}
       onSwitchToSignup={handleSwitchToSignup}
       linkedHint={linkedEmailHint}

@@ -106,8 +106,12 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ s
     const { slug } = await params;
     const { prisma } = await import('@/lib/prisma');
     const r = await ownerOrg(slug, email);
-    const arms = !('org' in r) ? await isArmsAdminOrManager(email) : false;
-    if ('error' in r && !arms) return NextResponse.json({ error: r.error }, { status: r.status });
+    const arms = await isArmsAdminOrManager(email);
+    let adminRole: any = null;
+    if ('org' in r && r.org) adminRole = await getStudioOrgRole(r.org, email);
+    if (!canAdministerStudioOrg(adminRole) && !arms) {
+      return NextResponse.json({ error: 'Only the organization owner/admin (or ARMS admin) can delete events' }, { status: 403 });
+    }
     const orgId = 'org' in r && r.org ? r.org.id : (await prisma.studioOrganization.findUnique({ where: { slug } }))?.id;
     if (!orgId) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
     const id = String(req.nextUrl.searchParams.get('id') || '');

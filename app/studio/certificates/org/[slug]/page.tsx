@@ -94,6 +94,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
   const [builderEventId, setBuilderEventId] = useState('');
   const [requestEventFilter, setRequestEventFilter] = useState('');
   const [orgSettingsOpen, setOrgSettingsOpen] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [evSetTitle, setEvSetTitle] = useState('');
   const [evSetDate, setEvSetDate] = useState('');
   const [evSetDesc, setEvSetDesc] = useState('');
@@ -465,7 +466,18 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
   // Sequentially render queued HTML-template certificates to PDF.
   useEffect(() => {
     const cert = htmlQueue[0];
-    if (!cert || !htmlCertRef.current || htmlDownloadingRef.current) return;
+    if (!cert) return;
+    if (!htmlTemplateForQueue || !htmlCertRef.current) {
+      if (!htmlDownloadingRef.current) {
+        htmlDownloadingRef.current = true;
+        downloadCertPDF(toCertPDFData(cert)).catch(() => {}).finally(() => {
+          htmlDownloadingRef.current = false;
+          setHtmlQueue(q => q.slice(1));
+        });
+      }
+      return;
+    }
+    if (htmlDownloadingRef.current) return;
     htmlDownloadingRef.current = true;
     htmlCertRef.current.downloadPdf(`certificate-${cert.certificateId}.pdf`)
       .catch(() => {})
@@ -730,12 +742,15 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
     };
   }
 
+  const canManageOrg = myRole !== null || isArmsAdmin;
+
   const eventsSection = (
     <>
             {/* Events — create/select first, then issue under the event */}
             <div className="bg-dark-bg2 border border-dark-border rounded-2xl p-5">
               <h3 className="text-sm font-bold text-dark-text mb-1"><i className="fas fa-calendar-check text-qsis mr-2"></i>Event</h3>
               <p className="text-[0.7rem] text-dark-text2 mb-3">Create an event first, then issue certificates under it. The event name is printed on every certificate in this batch.</p>
+              {canManageOrg ? (
               <div className="flex flex-wrap gap-2">
                 <input type="text" value={newEventTitle} onChange={e => setNewEventTitle(e.target.value)}
                   className="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-dark-border bg-dark-bg text-dark-text text-sm outline-none focus:border-qsis"
@@ -746,6 +761,9 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                   <i className="fas fa-plus mr-1"></i>Create Event
                 </button>
               </div>
+              ) : (
+                <p className="text-[0.72rem] text-dark-text3"><i className="fas fa-lock mr-1"></i>You don&apos;t have management access to this organization. Only its events are visible.</p>
+              )}
               {events.length > 0 && (
                 <div className="mt-4">
                   <div className="flex flex-wrap items-center gap-2">
@@ -766,7 +784,8 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                       const evPending = requests.filter((r: any) => r.eventId === ev.id && r.status === 'pending').length;
                       const active = selectedEventId === ev.id;
                       return (
-                        <div key={ev.id} className={`rounded-xl border p-4 transition ${active ? 'border-qsis bg-qsis/5 ring-1 ring-qsis/40' : 'border-dark-border bg-dark-bg'}`}>
+                        <div key={ev.id} onClick={() => enterEvent(ev.id)}
+                          className={`relative rounded-xl border p-4 transition cursor-pointer ${active ? 'border-qsis bg-qsis/5 ring-1 ring-qsis/40' : 'border-dark-border bg-dark-bg hover:border-qsis/50'}`}>
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-bold text-dark-text truncate"><i className="fas fa-calendar-day text-qsis mr-1.5"></i>{ev.title}</p>
@@ -775,30 +794,37 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                               </p>
                             </div>
                             {active && <span className="text-[0.62rem] font-bold px-2 py-1 rounded-full bg-qsis text-white shrink-0">SELECTED</span>}
-                          </div>
-                          <div className="flex flex-wrap gap-1.5 mt-3">
-                            <button onClick={() => enterEvent(ev.id)}
-                              className={`px-2.5 py-1.5 rounded-lg text-[0.68rem] font-bold transition cursor-pointer border-none ${active ? 'bg-dark-bg3 text-dark-text2' : 'bg-qsis text-white hover:opacity-90'}`}>
-                              <i className="fas fa-certificate mr-1"></i>{active ? 'Selected for issuing' : 'Issue certificates'}
-                            </button>
-                            <button onClick={() => { setBuilderEventId(ev.id); setTab('requests'); }}
-                              className="px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer border-none">
-                              <i className="fas fa-rectangle-list mr-1"></i>Build form
-                            </button>
-                            <button onClick={() => { setRequestEventFilter(ev.id); setTab('requests'); }}
-                              className="px-2.5 py-1.5 rounded-lg bg-dark-bg3 text-dark-text2 text-[0.68rem] font-semibold hover:text-qsis transition cursor-pointer border-none">
-                              <i className="fas fa-inbox mr-1"></i>Requests{evPending > 0 ? ` (${evPending})` : ''}
-                            </button>
-
-                            <button onClick={() => openEventDesign(ev)} title="This event's own certificate design + description (separate from other events)"
-                              className="px-2.5 py-1.5 rounded-lg bg-violet-500/15 text-violet-400 text-[0.68rem] font-semibold hover:bg-violet-500/25 transition cursor-pointer border-none">
-                              <i className="fas fa-palette mr-1"></i>Certificate design
-                            </button>
-                            <button onClick={() => handleDeleteEvent(ev)} title="Delete this event"
-                              className="px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-400 text-[0.68rem] font-semibold hover:bg-red-500/20 transition cursor-pointer border-none">
-                              <i className="fas fa-trash mr-1"></i>Delete
+                            <button onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === ev.id ? null : ev.id); }}
+                              title="Manage event"
+                              className="w-8 h-8 rounded-lg bg-dark-bg3 flex items-center justify-center text-dark-text2 hover:text-qsis hover:bg-qsis/15 transition cursor-pointer border-none shrink-0">
+                              <i className="fas fa-ellipsis-vertical text-sm"></i>
                             </button>
                           </div>
+                          <p className="text-[0.68rem] text-dark-text3 mt-2"><i className="fas fa-arrow-right mr-1"></i>Click to open event workspace</p>
+                          {openMenuId === ev.id && (
+                            <>
+                              <div className="fixed inset-0 z-20" onClick={(e) => { e.stopPropagation(); setOpenMenuId(null); }} />
+                              <div className="absolute right-3 top-12 z-30 w-56 rounded-xl border border-dark-border bg-dark-bg2 shadow-2xl p-1.5 space-y-0.5" onClick={e => e.stopPropagation()}>
+                                <button onClick={() => { setOpenMenuId(null); enterEvent(ev.id); }} className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-dark-text hover:bg-qsis/15 transition cursor-pointer border-none bg-transparent">
+                                  <i className="fas fa-folder-open mr-2 text-qsis"></i>Open event workspace
+                                </button>
+                                <button onClick={() => { setOpenMenuId(null); openEventDesign(ev); }} className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-dark-text hover:bg-violet-500/15 transition cursor-pointer border-none bg-transparent">
+                                  <i className="fas fa-palette mr-2 text-violet-400"></i>Certificate design
+                                </button>
+                                <button onClick={() => { setOpenMenuId(null); setBuilderEventId(ev.id); setTab('requests'); }} className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-dark-text hover:bg-qsis/15 transition cursor-pointer border-none bg-transparent">
+                                  <i className="fas fa-wpforms mr-2 text-qsis"></i>Build form
+                                </button>
+                                <button onClick={() => { setOpenMenuId(null); setRequestEventFilter(ev.id); setTab('requests'); }} className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-dark-text hover:bg-qsis/15 transition cursor-pointer border-none bg-transparent">
+                                  <i className="fas fa-inbox mr-2 text-qsis"></i>Form requests{evPending > 0 ? ` (${evPending} pending)` : ''}
+                                </button>
+                                {(canAdminister || isArmsAdmin) && (
+                                  <button onClick={() => { setOpenMenuId(null); handleDeleteEvent(ev); }} className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-red-400 hover:bg-red-500/15 transition cursor-pointer border-none bg-transparent">
+                                    <i className="fas fa-trash mr-2"></i>Delete event
+                                  </button>
+                                )}
+                              </div>
+                            </>
+                          )}
                         </div>
                       );
                     })}
@@ -817,6 +843,10 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
     const ev = events.find(e => e.id === selectedEventId);
     if (ev) { setEvSetTitle(ev.title || ''); setEvSetDate(ev.eventDate || ''); setEvSetDesc(ev.description || ''); }
   }, [selectedEventId, events]);
+
+  useEffect(() => {
+    if (!selectedEventId && ['issue', 'issued', 'requests', 'settings'].includes(tab)) setTab('events');
+  }, [selectedEventId, tab]);
 
   const filteredCerts = certs.filter(c => {
     if (selectedEventId && c.eventId !== selectedEventId) return false;
@@ -866,6 +896,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
         </div>
 
         {/* Tabs */}
+        {!orgSettingsOpen && (
         <div className="flex gap-2 mb-6 overflow-x-auto scrollbar-hide">
           <button onClick={() => setTab('events')}
             className={`px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${tab === 'events' ? 'bg-qsis text-white' : 'bg-dark-bg2 text-dark-text2 border border-dark-border hover:border-qsis/50'}`}>
@@ -892,16 +923,17 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
             </>
           )}
         </div>
+        )}
 
         {/* ═══ EVENTS TAB (default landing) ═══ */}
-        {tab === 'events' && (
+        {!orgSettingsOpen && tab === 'events' && (
           <div className="space-y-4">
             {eventsSection}
           </div>
         )}
 
         {/* ═══ ISSUE TAB ═══ */}
-        {tab === 'issue' && selectedEventId && (
+        {!orgSettingsOpen && tab === 'issue' && selectedEventId && (
           <div className="space-y-4">
             {/* Subscription Badge */}
             <div className="rounded-xl border border-dashed border-qsis/30 bg-qsis/5 p-3 flex items-center gap-3">
@@ -1199,7 +1231,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
         )}
 
         {/* ═══ FORM REQUESTS TAB ═══ */}
-        {tab === 'requests' && selectedEventId && (
+        {!orgSettingsOpen && tab === 'requests' && selectedEventId && (
           <div className="space-y-4">
             <CertFormBuilder kind="studio" orgSlug={slug} presetEventId={builderEventId || undefined} />
             <div className="flex items-center gap-2 flex-wrap">
@@ -1273,12 +1305,11 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
 
         {/* ═══ TEAM TAB ═══ */}
         {orgSettingsOpen && (
-          <div className="fixed inset-0 z-[65] bg-black/60 overflow-y-auto">
-            <div className="max-w-4xl mx-auto px-4 py-6">
+          <div className="mb-6">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-bold text-dark-text"><i className="fas fa-gear text-qsis mr-2"></i>Organization Settings</h2>
                 <button onClick={() => setOrgSettingsOpen(false)} className="px-3.5 py-2 rounded-lg border border-dark-border bg-dark-bg2 text-dark-text2 text-xs font-semibold hover:text-dark-text transition cursor-pointer">
-                  <i className="fas fa-times mr-1"></i>Close
+                  <i className="fas fa-arrow-left mr-1"></i>Back
                 </button>
               </div>
           <div className="space-y-4">
@@ -1418,7 +1449,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
               ))}
               {members.length === 0 && (
                 <div className="bg-dark-bg2 rounded-xl border border-dark-border p-10 text-center">
-                  <p className="text-dark-text2 text-sm">Loading team…</p>
+                  <p className="text-dark-text2 text-sm">{canManageOrg ? 'Loading team…' : 'Team details are visible to organization members only.'}</p>
                 </div>
               )}
             </div>
@@ -1436,12 +1467,11 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
               </div>
             )}
           </div>
-            </div>
           </div>
         )}
 
         {/* ═══ EVENT SETTINGS TAB ═══ */}
-        {tab === 'settings' && selectedEventId && (() => {
+        {!orgSettingsOpen && tab === 'settings' && selectedEventId && (() => {
           const ev = events.find(e => e.id === selectedEventId);
           if (!ev) return null;
           return (
@@ -1506,8 +1536,11 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
                   </button>
                 </div>
                 <p className="text-[0.68rem] text-dark-text3 mt-3">
-                  Design texts for this event: intro <span className="text-dark-text2">“{ev.theme ? (JSON.parse(ev.theme)?.design?.text?.intro || '—') : '—'}”</span>
-                  {ev.theme ? JSON.parse(ev.theme)?.design?.text?.appreciation ? <> · appreciation <span className="text-dark-text2">“{JSON.parse(ev.theme).design.text.appreciation}”</span></> : null : null}
+                  {(() => {
+                    let intro = '—'; let appreciation = '';
+                    try { const t = ev.theme ? JSON.parse(ev.theme) : null; intro = t?.design?.text?.intro || '—'; appreciation = t?.design?.text?.appreciation || ''; } catch {}
+                    return <>Design texts for this event: intro <span className="text-dark-text2">“{intro}”</span>{appreciation ? <> · appreciation <span className="text-dark-text2">“{appreciation}”</span></> : null}</>;
+                  })()}
                 </p>
               </div>
               <div className="rounded-2xl border border-red-500/40 bg-red-500/5 p-5">
@@ -1523,7 +1556,7 @@ export default function StudioOrgDetailPage({ params }: { params: Promise<{ slug
         })()}
 
         {/* ═══ ISSUED TAB ═══ */}
-        {tab === 'issued' && selectedEventId && (
+        {!orgSettingsOpen && tab === 'issued' && selectedEventId && (
           <div className="space-y-4">
             {/* Search */}
             <div className="bg-dark-bg2 border border-dark-border rounded-xl p-4">
